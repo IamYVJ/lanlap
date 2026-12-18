@@ -8,7 +8,7 @@ const P = {
   code: '', name: store.get('name', ''), token: store.get('token') || uid(),
   link: null, conn: null, everConnected: false, misses: 0, retry: 0,
   st: { ph: 'connecting' },
-  steer: 0, gas: 0, brake: 0, tilt: false,
+  steer: 0, gas: 0, brake: 0, tilt: false, tiltSteer: 0, wantTilt: !!store.get('tilt', false),
   sent: '', sentAt: 0, wake: null,
 };
 store.set('token', P.token);
@@ -34,6 +34,7 @@ function form(err = '') {
     P.code = c; P.name = n;
     store.set('name', n);
     goFull();
+    if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
     connect();
   };
   mount(h('section', { class: 'pad-form' },
@@ -113,7 +114,7 @@ function buildPad() {
   el.steer = h('div', { class: 'zone steer' },
     h('div', { class: 'rail' }, h('i'), el.knob),
     h('span', { class: 'label zl' }, 'Steer'),
-    el.tiltBtn = h('button', { class: 'chip tilt', onclick: toggleTilt }, 'Tilt off'));
+    el.tiltBtn = h('button', { class: 'chip tilt', onclick: () => setTilt(!P.tilt) }, 'Tilt off'));
   el.gas = h('div', { class: 'zone gas' }, h('span', { class: 'pedal' }, 'Go'));
   el.brake = h('div', { class: 'zone brake' }, h('span', { class: 'pedal' }, 'Brake'));
   el.place = h('div', { class: 'place' });
@@ -147,7 +148,13 @@ function status() {
       s.lead
         ? h('button', { class: 'btn solid wide', onclick: () => send({ t: 'go' }) }, 'Start the race')
         : h('p', { class: 'hint' }, 'Waiting for the lead driver to start.'),
-      h('p', { class: 'hint small' }, 'Turn your phone sideways. Left thumb steers, right thumb drives.'));
+      h('div', { class: 'pick' }, h('span', { class: 'label' }, 'Steer with'),
+        h('div', { class: 'seg words' },
+          h('button', { class: P.tilt ? '' : 'on', onclick: () => setTilt(false) }, 'Thumb'),
+          h('button', { class: P.tilt ? 'on' : '', onclick: () => setTilt(true) }, 'Tilt'))),
+      h('p', { class: 'hint small' }, P.tilt
+        ? 'Turn your phone sideways and turn it like a wheel. Right thumb drives.'
+        : 'Turn your phone sideways. Left thumb steers, right thumb drives.'));
   } else if (s.ph === 'countdown') ov = h('div', { class: 'count' }, String(s.cd || ''));
   else if (s.ph === 'done' || (s.ph === 'racing' && s.fin)) {
     ov = h('div', { class: 'card' },
@@ -205,62 +212,82 @@ function bindPointers() {
 }
 
 function apply() {
-  let steer = null, gas = 0, brake = 0;
+  let touch = null, gas = 0, brake = 0;
   for (const r of roles.values()) {
-    if (r.role === 'steer') steer = r.v || 0;
+    if (r.role === 'steer') touch = r.v || 0;
     if (r.role === 'gas') gas = 1;
     if (r.role === 'brake') brake = 1;
   }
-  if (!P.tilt) P.steer = steer ?? 0;
+  // A thumb on the steering zone always wins, so tilt players can still correct by hand.
+  P.steer = touch ?? (P.tilt ? P.tiltSteer : 0);
   P.gas = gas; P.brake = brake;
   el.gas.classList.toggle('on', !!gas);
   el.brake.classList.toggle('on', !!brake);
-  el.steer.classList.toggle('on', steer != null || P.tilt);
+  el.steer.classList.toggle('on', touch != null || P.tilt);
   const reach = (el.knob.parentElement.clientWidth || 0) / 2;
   el.knob.style.transform = `translateX(${(P.steer * reach).toFixed(1)}px)`;
 }
 
-// Tilt steering: read gravity in screen coordinates and turn the phone like a
-// wheel. The neutral angle is captured when tilt is switched on.
-let tiltZero = 0, tiltFlip = 1, tiltLive = false;
-async function toggleTilt() {
-  if (P.tilt) { P.tilt = false; el.tiltBtn.textContent = 'Tilt off'; P.steer = 0; apply(); return; }
-  try {
-    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
-      if (await DeviceMotionEvent.requestPermission() !== 'granted') return;
-    }
-  } catch { return; }
-  tiltLive = false;
-  P.tilt = true;
-  el.tiltBtn.textContent = 'Tilt on';
-  if (!toggleTilt.bound) { addEventListener('devicemotion', onMotion); toggleTilt.bound = true; }
+// Tilt steering: turn the phone like a wheel. We read gravity, rotate it into
+// screen coordinates, and take the roll angle: level is straight ahead, and
+// how far the phone leans back or forward does not matter.
+const TILT_FULL = 28 * Math.PI / 180;  // lean for full lock
+const TILT_DEAD = 1.5 * Math.PI / 180; // ignore hand tremor around level
+let tiltSign = 0, tiltSeen = 0, tiltBound = false, tiltCheck = 0;
+
+async function setTilt(on) {
+  if (on === P.tilt) { if (P.st.ph === 'lobby') status(); return; }
+  if (on) {
+    // iOS (and newer Chrome) ask for motion access, only from a tap. Ask for both
+    // event types, as versions differ; only a clear no stops us here.
+    try {
+      for (const E of [globalThis.DeviceMotionEvent, globalThis.DeviceOrientationEvent]) {
+        if (E?.requestPermission && await E.requestPermission() === 'denied') return tiltFailed('Allow motion');
+      }
+    } catch { return tiltFailed('Allow motion'); }
+    if (!('DeviceMotionEvent' in globalThis)) return tiltFailed('No sensor');
+    if (!tiltBound) { addEventListener('devicemotion', onMotion); tiltBound = true; }
+    tiltSign = 0; tiltSeen = 0; P.tiltSteer = 0;
+    clearTimeout(tiltCheck);
+    tiltCheck = setTimeout(() => { if (P.tilt && !tiltSeen) tiltFailed('No sensor'); }, 1500);
+  }
+  P.tilt = on; P.wantTilt = on;
+  store.set('tilt', on);
+  el.tiltBtn.textContent = on ? 'Tilt on' : 'Tilt off';
+  el.steer.querySelector('.zl').textContent = on ? 'Tilt' : 'Steer';
+  apply();
+  if (P.st.ph === 'lobby') status();
 }
 
-function screenGravity(e) {
-  const g = e.accelerationIncludingGravity;
-  if (!g || g.x == null) return null;
-  const th = ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180;
-  const sx = g.x * Math.cos(th) - g.y * Math.sin(th);
-  const sy = g.x * Math.sin(th) + g.y * Math.cos(th);
-  return { sx, sy };
+function tiltFailed(why) {
+  P.tilt = false; P.wantTilt = false; P.tiltSteer = 0;
+  store.set('tilt', false);
+  el.tiltBtn.textContent = why;
+  el.steer.querySelector('.zl').textContent = 'Steer';
+  apply();
+  if (P.st.ph === 'lobby') status();
 }
 
 function onMotion(e) {
   if (!P.tilt) return;
-  const v = screenGravity(e);
-  if (!v) return;
-  if (!tiltLive) {
-    // Gravity should read as "screen up" when held normally; iOS reports the
-    // opposite sign, so learn it from the first reading.
-    tiltFlip = v.sy < 0 ? -1 : 1;
-    tiltZero = Math.atan2(-v.sx * tiltFlip, v.sy * tiltFlip);
-    tiltLive = true;
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || g.y == null) return;
+  const th = ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180;
+  const sx = g.x * Math.cos(th) - g.y * Math.sin(th);
+  const sy = g.x * Math.sin(th) + g.y * Math.cos(th);
+  const sz = g.z || 0;
+  if (!tiltSign) {
+    // Android reports gravity as pointing up and iOS as pointing down. Held
+    // like a wheel, "up" lies toward the top of the screen and out of its face,
+    // so the sign of sy + sz tells us which one we have.
+    if (Math.abs(sy + sz) < 3) return;
+    tiltSign = sy + sz > 0 ? 1 : -1;
   }
-  let a = Math.atan2(-v.sx * tiltFlip, v.sy * tiltFlip) - tiltZero;
-  while (a > Math.PI) a -= 2 * Math.PI;
-  while (a < -Math.PI) a += 2 * Math.PI;
-  const target = Math.max(-1, Math.min(1, a / (32 * Math.PI / 180)));
-  P.steer += (target - P.steer) * 0.5;
+  tiltSeen++;
+  const roll = Math.atan2(-sx * tiltSign, Math.hypot(sy, sz));
+  const mag = Math.max(0, Math.abs(roll) - TILT_DEAD) / (TILT_FULL - TILT_DEAD);
+  const target = Math.sign(roll) * Math.min(1, mag);
+  P.tiltSteer += (target - P.tiltSteer) * 0.45;
   apply();
 }
 

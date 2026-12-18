@@ -234,3 +234,5 @@ em { font-style: italic; }
   .zones { grid-template-columns: 1fr 1fr; }
   .rail { width: 70%; }
 }
+.seg.words button { width: auto; padding: 0 20px; font-size: 20px; }
+.pick { display: flex; align-items: center; gap: 14px; }

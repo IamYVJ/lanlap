@@ -16,7 +16,7 @@ Couch racing for up to eight. The race runs on a TV or laptop; every player's ph
 | Control | What it does |
 |---|---|
 | Left half | Press and slide sideways to steer. Let go to centre. |
-| Tilt | Turn the phone like a wheel instead. Tap **Tilt** to switch; the angle you hold it at becomes straight ahead. |
+| Tilt | Turn the phone like a wheel instead. Pick **Tilt** under *Steer with* on the grid, or tap the **Tilt** chip mid-race. Level is straight ahead, and a thumb on the left half still overrides. Your choice is remembered. On iPhone, allow motion access when asked. |
 | Go | Accelerate. |
 | Brake | Brake, then reverse when stopped. |
 
