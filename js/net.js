@@ -1,0 +1,115 @@
+// net.js: a tiny star network. The TV is the host; every phone connects to it.
+//
+// Two transports share one interface:
+//   * PeerJS (default). The TV opens a Peer whose id comes from the room code,
+//     so a phone only needs the code to find it. The public PeerJS broker only
+//     brokers the handshake; race traffic then flows directly over the LAN.
+//   * BroadcastChannel (?net=local). Same-browser tabs, for development and
+//     offline testing without a broker.
+//
+// host(code, { open(), join(conn), error(err) })    -> { close() }
+// join(code, { open(conn), error(err) })            -> { close() }
+// conn: { id, send(msg), close(), onData, onClose }
+
+export const PREFIX = 'lanlap-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function randomCode() {
+  const buf = new Uint32Array(4);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (n) => CODE_CHARS[n % CODE_CHARS.length]).join('');
+}
+
+export function cleanCode(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+}
+
+const useLocal = new URLSearchParams(location.search).get('net') === 'local';
+export const transport = useLocal ? 'local' : 'peer';
+
+function makeConn(id, sendFn, closeFn) {
+  return {
+    id,
+    open: true,
+    onData: null,
+    onClose: null,
+    send(msg) { if (this.open) { try { sendFn(msg); } catch { /* channel closing */ } } },
+    close() { if (!this.open) return; this.open = false; try { closeFn(); } catch { /* ignore */ } this.onClose?.(); },
+    _data(msg) { this.onData?.(msg); },
+    _closed() { if (!this.open) return; this.open = false; this.onClose?.(); },
+  };
+}
+
+// ---------------------------------------------------------------- PeerJS ---
+
+function peerHost(code, h) {
+  let dead = false;
+  const peer = new Peer(PREFIX + code, { debug: 0 });
+  peer.on('open', () => h.open?.());
+  peer.on('connection', (dc) => {
+    const conn = makeConn(dc.peer, (m) => dc.send(m), () => dc.close());
+    dc.on('open', () => h.join?.(conn));
+    dc.on('data', (m) => conn._data(m));
+    dc.on('close', () => conn._closed());
+    dc.on('error', () => conn._closed());
+  });
+  peer.on('disconnected', () => { if (!dead) { try { peer.reconnect(); } catch { /* error event follows */ } } });
+  peer.on('error', (e) => h.error?.(e));
+  return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
+}
+
+function peerJoin(code, h) {
+  let dead = false;
+  const peer = new Peer({ debug: 0 });
+  peer.on('open', () => {
+    const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+    const conn = makeConn(peer.id, (m) => dc.send(m), () => dc.close());
+    dc.on('open', () => h.open?.(conn));
+    dc.on('data', (m) => conn._data(m));
+    dc.on('close', () => conn._closed());
+    dc.on('error', () => conn._closed());
+  });
+  peer.on('error', (e) => { if (!dead) h.error?.(e); });
+  return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
+}
+
+// ------------------------------------------------------ BroadcastChannel ---
+
+function localHost(code, h) {
+  const ch = new BroadcastChannel(PREFIX + code);
+  const conns = new Map();
+  ch.onmessage = ({ data: m }) => {
+    if (m.to && m.to !== 'host') return;
+    if (m.k === 'hi') {
+      const conn = makeConn(m.from, (d) => ch.postMessage({ k: 'd', to: m.from, d }),
+        () => ch.postMessage({ k: 'x', to: m.from }));
+      conns.set(m.from, conn);
+      ch.postMessage({ k: 'ok', to: m.from });
+      h.join?.(conn);
+    } else if (m.k === 'd') conns.get(m.from)?._data(m.d);
+    else if (m.k === 'x') { conns.get(m.from)?._closed(); conns.delete(m.from); }
+  };
+  setTimeout(() => h.open?.(), 0);
+  return { close() { for (const c of conns.values()) c.close(); ch.close(); } };
+}
+
+function localJoin(code, h) {
+  const ch = new BroadcastChannel(PREFIX + code);
+  const me = 'l' + Math.random().toString(36).slice(2, 10);
+  let conn = null;
+  ch.onmessage = ({ data: m }) => {
+    if (m.to !== me) return;
+    if (m.k === 'ok') {
+      conn = makeConn(me, (d) => ch.postMessage({ k: 'd', from: me, to: 'host', d }),
+        () => ch.postMessage({ k: 'x', from: me, to: 'host' }));
+      h.open?.(conn);
+    } else if (m.k === 'd') conn?._data(m.d);
+    else if (m.k === 'x') conn?._closed();
+  };
+  ch.postMessage({ k: 'hi', from: me, to: 'host' });
+  const t = setTimeout(() => { if (!conn) h.error?.({ type: 'peer-unavailable' }); }, 1500);
+  return { close() { clearTimeout(t); conn?.close(); ch.close(); } };
+}
+
+export const host = useLocal ? localHost : peerHost;
+export const join = useLocal ? localJoin : peerJoin;

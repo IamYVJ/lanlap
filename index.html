@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f2f0eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>LanLap — Party Racing on the Big Screen, Steered by Phone</title>
+<meta name="description" content="A free couch racing game. Open LanLap on a TV, scan the code, and steer with your phone. Up to eight players, peer to peer, no app and no sign-up.">
+<link rel="canonical" href="https://iamyvj.github.io/lanlap/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LanLap">
+<meta property="og:title" content="LanLap — Party Racing on the Big Screen">
+<meta property="og:description" content="Race on the TV. Steer with your phone. Up to eight players, no app needed.">
+<meta property="og:url" content="https://iamyvj.github.io/lanlap/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111'/%3E%3Cpath d='M14 40c0-10 8-16 18-16s18 6 18 16' fill='none' stroke='%23f2f0eb' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='24' r='5' fill='%23ff4d2e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<!-- CACHE VERSION: bump every ?v=N in this file (the stylesheet, the import map and main.js; same number)
+     in the same commit as any change to css/ or js/. GitHub Pages caches for ~10 minutes and there is
+     no service worker. The import map versions the modules that main.js imports. Current: v=1 -->
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<main id="app">
+  <noscript><p class="noscript">LanLap needs JavaScript to race.</p></noscript>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "./js/net.js": "./js/net.js?v=1",
+  "./js/tracks.js": "./js/tracks.js?v=1",
+  "./js/game.js": "./js/game.js?v=1",
+  "./js/host.js": "./js/host.js?v=1",
+  "./js/pad.js": "./js/pad.js?v=1",
+  "./js/ui.js": "./js/ui.js?v=1"
+} }
+</script>
+<script type="module" src="js/main.js?v=1"></script>
+<script>window.goatcounter = { path: function () { return location.pathname; } };</script>
+<script data-goatcounter="https://yvj.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
