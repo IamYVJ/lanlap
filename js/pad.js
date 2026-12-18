@@ -130,6 +130,14 @@ function buildPad() {
     el.overlay);
   mount(el.root);
   bindPointers();
+  layout();
+}
+
+// Tilt mode: the tilt bar runs across the top, reverse on the left half, go on the right.
+function layout() {
+  if (!el.root) return;
+  el.root.classList.toggle('tilt-mode', P.tilt);
+  el.brake.firstChild.textContent = P.tilt ? 'Reverse' : 'Brake';
 }
 
 function status() {
@@ -160,7 +168,7 @@ function status() {
             h('button', { class: P.tilt ? 'on' : '', onclick: () => setTilt(true) }, 'Tilt'))),
         P.tilt ? sensRow() : null),
       h('p', { class: 'hint small' }, P.tilt
-        ? 'Turn your phone sideways and turn it like a wheel. Right thumb drives.'
+        ? 'Turn your phone sideways and turn it like a wheel. Right side goes, left side reverses.'
         : 'Turn your phone sideways. Left thumb steers, right thumb drives.'));
   } else if (s.ph === 'countdown') ov = h('div', { class: 'count' }, String(s.cd || ''));
   else if (s.ph === 'done' || (s.ph === 'racing' && s.fin)) {
@@ -294,6 +302,7 @@ async function setTilt(on) {
   store.set('tilt', on);
   el.tiltBtn.textContent = on ? 'Tilt on' : 'Tilt off';
   el.steer.querySelector('.zl').textContent = on ? 'Tilt' : 'Steer';
+  layout();
   apply();
   if (P.st.ph === 'lobby') status();
 }
@@ -303,6 +312,7 @@ function tiltFailed(why) {
   store.set('tilt', false);
   el.tiltBtn.textContent = why;
   el.steer.querySelector('.zl').textContent = 'Steer';
+  layout();
   apply();
   if (P.st.ph === 'lobby') status();
 }

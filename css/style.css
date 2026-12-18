@@ -255,3 +255,13 @@ em { font-style: italic; }
   .overlay .card { width: min(620px, 100%); gap: 12px; }
   .overlay h2 { font-size: clamp(26px, 8vmin, 40px); }
 }
+/* Tilt mode: tilt bar on top, reverse left, go right. */
+.pad.tilt-mode .zones { grid-template-columns: 1fr; grid-template-rows: 64px 1fr; }
+.pad.tilt-mode .steer { border-right: 0; border-bottom: 1px solid var(--rule); pointer-events: none; }
+.pad.tilt-mode .steer .chip { pointer-events: auto; top: 16px; bottom: auto; }
+.pad.tilt-mode .zl { top: 50%; bottom: auto; transform: translateY(-50%); }
+.pad.tilt-mode .rail { width: 60%; max-width: 520px; }
+.pad.tilt-mode .knob { width: 36px; height: 36px; left: calc(50% - 18px); top: -18px; }
+.pad.tilt-mode .pedals { grid-template-rows: 1fr; grid-template-columns: 1fr 1fr; }
+.pad.tilt-mode .brake { order: -1; border-top: 0; border-right: 1px solid var(--rule); }
+.pad.tilt-mode .brake .pedal { font-size: clamp(28px, 7vmin, 48px); }

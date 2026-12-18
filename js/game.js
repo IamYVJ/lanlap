@@ -6,8 +6,8 @@ export const COLORS = ['#ff4d2e', '#2b59ff', '#00a37a', '#f2b500', '#b23cff', '#
 export const CAR = { len: 30, wid: 16, r: 12 };
 
 const P = {
-  accel: 520, brake: 900, reverse: 160, drag: 0.6, roll: 40,
-  vmax: 470, vmaxGrass: 170, turn: 3.1,
+  accel: 420, brake: 900, reverse: 160, drag: 0.6, roll: 40,
+  vmax: 400, vmaxGrass: 150, turn: 3.1,
   grip: 9, gripGrass: 3.5,
 };
 
