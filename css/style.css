@@ -236,3 +236,22 @@ em { font-style: italic; }
 }
 .seg.words button { width: auto; padding: 0 20px; font-size: 20px; }
 .pick { display: flex; align-items: center; gap: 14px; }
+.overlay { overflow-y: auto; align-content: safe center; }
+.opts { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.sens { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; }
+.sens-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sens-val { color: var(--ink); }
+.sens-input { -webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent; touch-action: pan-x; }
+.sens-input::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
+.sens-input::-moz-range-track { height: 2px; background: var(--ink); }
+.sens-input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -12px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink); }
+.sens-input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink); }
+.sens-input:active::-webkit-slider-thumb { background: var(--me); box-shadow: none; }
+.sens-live { position: relative; height: 10px; border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
+.sens-live::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.sens-live i { position: absolute; left: 50%; top: 1px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--me); }
+@media (max-height: 460px) {
+  .overlay { padding: 14px 24px; }
+  .overlay .card { width: min(620px, 100%); gap: 12px; }
+  .overlay h2 { font-size: clamp(26px, 8vmin, 40px); }
+}

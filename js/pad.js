@@ -9,9 +9,12 @@ const P = {
   link: null, conn: null, everConnected: false, misses: 0, retry: 0,
   st: { ph: 'connecting' },
   steer: 0, gas: 0, brake: 0, tilt: false, tiltSteer: 0, wantTilt: !!store.get('tilt', false),
+  sens: clampSens(store.get('tiltSens', 50)),
   sent: '', sentAt: 0, wake: null,
 };
 store.set('token', P.token);
+
+function clampSens(v) { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50; }
 
 const el = {};
 
@@ -132,6 +135,8 @@ function buildPad() {
 function status() {
   const s = P.st;
   if (!el.root?.isConnected) buildPad();
+  // Don't rebuild the lobby card under a thumb that's on the slider; catch up on release.
+  if (sensHeld && s.ph === 'lobby' && el.root.dataset.ph === 'lobby') { sensStale = true; return; }
   document.documentElement.style.setProperty('--me', s.color || '#151515');
   el.me.replaceChildren(h('span', { class: 'swatch' }), h('span', {}, P.name));
   el.place.innerHTML = s.place ? `<em>P${s.place}</em><span>/${s.n}</span>` : '';
@@ -148,10 +153,12 @@ function status() {
       s.lead
         ? h('button', { class: 'btn solid wide', onclick: () => send({ t: 'go' }) }, 'Start the race')
         : h('p', { class: 'hint' }, 'Waiting for the lead driver to start.'),
-      h('div', { class: 'pick' }, h('span', { class: 'label' }, 'Steer with'),
-        h('div', { class: 'seg words' },
-          h('button', { class: P.tilt ? '' : 'on', onclick: () => setTilt(false) }, 'Thumb'),
-          h('button', { class: P.tilt ? 'on' : '', onclick: () => setTilt(true) }, 'Tilt'))),
+      h('div', { class: 'opts' },
+        h('div', { class: 'pick' }, h('span', { class: 'label' }, 'Steer with'),
+          h('div', { class: 'seg words' },
+            h('button', { class: P.tilt ? '' : 'on', onclick: () => setTilt(false) }, 'Thumb'),
+            h('button', { class: P.tilt ? 'on' : '', onclick: () => setTilt(true) }, 'Tilt'))),
+        P.tilt ? sensRow() : null),
       h('p', { class: 'hint small' }, P.tilt
         ? 'Turn your phone sideways and turn it like a wheel. Right thumb drives.'
         : 'Turn your phone sideways. Left thumb steers, right thumb drives.'));
@@ -168,6 +175,36 @@ function status() {
   }
   el.overlay.replaceChildren(...(ov ? [ov] : []));
   el.overlay.classList.toggle('on', !!ov);
+}
+
+// Tilt sensitivity: how far you lean the phone for full lock. Built once and
+// reused, so a lobby update arriving mid-drag doesn't knock the thumb off it.
+function sensRow() {
+  if (!el.sens) {
+    el.sensDot = h('i');
+    el.sensInput = h('input', {
+      type: 'range', min: 0, max: 100, step: 1, value: P.sens, class: 'sens-input',
+      'aria-label': 'Tilt sensitivity',
+      oninput: (e) => { P.sens = clampSens(e.target.value); store.set('tiltSens', P.sens); sensLabel(); },
+      onpointerdown: () => { sensHeld = true; },
+    });
+    el.sensVal = h('span', { class: 'label sens-val' });
+    el.sens = h('div', { class: 'sens' },
+      h('div', { class: 'sens-head' }, h('span', { class: 'label' }, 'Sensitivity'), el.sensVal),
+      el.sensInput,
+      h('div', { class: 'sens-live', 'aria-hidden': 'true' }, el.sensDot));
+    const release = () => { if (!sensHeld) return; sensHeld = false; if (sensStale) { sensStale = false; status(); } };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+  }
+  el.sensInput.value = P.sens;
+  sensLabel();
+  return el.sens;
+}
+let sensHeld = false, sensStale = false;
+
+function sensLabel() {
+  el.sensVal.textContent = `${Math.round(tiltFull() * 180 / Math.PI)}° lean · full lock`;
 }
 
 function msg(title, sub) {
@@ -207,7 +244,7 @@ function bindPointers() {
     z.addEventListener('lostpointercapture', up);
   }
   // Stop iOS from treating a long press as text selection or a scroll.
-  el.root.addEventListener('touchstart', (e) => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+  el.root.addEventListener('touchstart', (e) => { if (!e.target.closest('button, input')) e.preventDefault(); }, { passive: false });
   el.root.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
@@ -226,12 +263,14 @@ function apply() {
   el.steer.classList.toggle('on', touch != null || P.tilt);
   const reach = (el.knob.parentElement.clientWidth || 0) / 2;
   el.knob.style.transform = `translateX(${(P.steer * reach).toFixed(1)}px)`;
+  if (el.sensDot?.isConnected) el.sensDot.style.left = `${(50 + P.tiltSteer * 50).toFixed(1)}%`;
 }
 
 // Tilt steering: turn the phone like a wheel. We read gravity, rotate it into
 // screen coordinates, and take the roll angle: level is straight ahead, and
 // how far the phone leans back or forward does not matter.
-const TILT_FULL = 28 * Math.PI / 180;  // lean for full lock
+// Lean for full lock comes from the sensitivity slider: 0 is 45°, 100 is 11°, 50 is 28° (the old fixed value).
+const tiltFull = () => (45 - P.sens * 0.34) * Math.PI / 180;
 const TILT_DEAD = 1.5 * Math.PI / 180; // ignore hand tremor around level
 let tiltSign = 0, tiltSeen = 0, tiltBound = false, tiltCheck = 0;
 
@@ -285,7 +324,7 @@ function onMotion(e) {
   }
   tiltSeen++;
   const roll = Math.atan2(-sx * tiltSign, Math.hypot(sy, sz));
-  const mag = Math.max(0, Math.abs(roll) - TILT_DEAD) / (TILT_FULL - TILT_DEAD);
+  const mag = Math.max(0, Math.abs(roll) - TILT_DEAD) / (tiltFull() - TILT_DEAD);
   const target = Math.sign(roll) * Math.min(1, mag);
   P.tiltSteer += (target - P.tiltSteer) * 0.45;
   apply();
