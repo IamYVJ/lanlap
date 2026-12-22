@@ -123,9 +123,10 @@ export class Race {
     c.x += c.vx * dt;
     c.y += c.vy * dt;
     // A soft wall well outside the road stops cars wandering off the map.
-    const lim = ROAD / 2 + 70;
+    const t = this.track, i = near.i;
+    const right = (c.y - t.ys[i]) * t.tx[i] - (c.x - t.xs[i]) * t.ty[i] > 0;
+    const lim = (right ? t.wallR : t.wallL)[i];
     if (near.d > lim) {
-      const t = this.track, i = near.i;
       const dx = c.x - t.xs[i], dy = c.y - t.ys[i], d = Math.hypot(dx, dy) || 1;
       c.x = t.xs[i] + (dx / d) * lim;
       c.y = t.ys[i] + (dy / d) * lim;

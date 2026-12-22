@@ -3,6 +3,7 @@
 
 export const WORLD = { w: 1600, h: 900 };
 export const ROAD = 84; // road width in world units
+const RUNOFF = ROAD / 2 + 70; // how far a car may stray from the centre line
 
 // The first two points of each list form the start straight; the grid lines
 // up behind the first point, facing the second.
@@ -73,7 +74,31 @@ function build(def) {
     const dx = xs[b] - xs[a], dy = ys[b] - ys[a], d = Math.hypot(dx, dy) || 1;
     tx[i] = dx / d; ty[i] = dy / d;
   }
-  return { name: def.name, n: SAMPLES, length, step: length / SAMPLES, xs, ys, tx, ty };
+  const step = length / SAMPLES;
+  return { name: def.name, n: SAMPLES, length, step, xs, ys, tx, ty,
+    wallR: wall(xs, ys, tx, ty, step, 1), wallL: wall(xs, ys, tx, ty, step, -1) };
+}
+
+// Distance from the centre line to the wall, on one side, at every sample. It
+// is RUNOFF, less where another stretch of the circuit runs alongside: a car
+// may not cross onto a road that the lap says it isn't on yet.
+function wall(xs, ys, tx, ty, step, side) {
+  const n = xs.length, out = new Float32Array(n).fill(RUNOFF), gap = ROAD / 2 + 14;
+  for (let i = 0; i < n; i++) {
+    const others = []; // samples of other stretches close enough to matter
+    for (let j = 0; j < n; j++) {
+      const along = Math.abs(i - j);
+      if (Math.min(along, n - along) > 80 && (xs[j] - xs[i]) ** 2 + (ys[j] - ys[i]) ** 2 < (RUNOFF + gap) ** 2) others.push(j);
+    }
+    for (let d = ROAD / 2; others.length && d < RUNOFF; d += 2) {
+      const x = xs[i] - ty[i] * side * d, y = ys[i] + tx[i] * side * d;
+      if (others.some((j) => Math.hypot(xs[j] - x, ys[j] - y) < gap)) { out[i] = Math.max(ROAD / 2 + 4, d - 2); break; }
+    }
+  }
+  // Ease in and out, so a car sliding along the wall is never shoved sideways.
+  for (let k = 0; k < 2 * n; k++) out[k % n] = Math.min(out[k % n], out[(k + n - 1) % n] + step * 0.4);
+  for (let k = 2 * n; k > 0; k--) out[k % n] = Math.min(out[k % n], out[(k + 1) % n] + step * 0.4);
+  return out;
 }
 
 export const TRACKS = DEFS.map(build);
