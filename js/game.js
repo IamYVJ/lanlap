@@ -18,7 +18,8 @@ export function makeCar(id, name, color, bot = false) {
     id, name, color, bot,
     x: 0, y: 0, a: 0, vx: 0, vy: 0,
     steer: 0, gas: 0, brake: 0,
-    idx: 0, lap: 0, maxLap: 0, passedHalf: false,
+    // The grid is behind the line, so a car starts in the second half of lap -1.
+    idx: 0, lap: -1, maxLap: 0, passedHalf: true,
     lapStart: 0, lastLap: 0, best: 0,
     finished: false, finishTime: 0, place: 0,
     offroad: false, bump: 0, connected: true,
@@ -50,7 +51,7 @@ export class Race {
       c.y = t.ys[i] + ny * side * 18;
       c.a = Math.atan2(t.ty[i], t.tx[i]);
       c.vx = c.vy = 0;
-      c.idx = i; c.lap = 0; c.maxLap = 0; c.passedHalf = false;
+      c.idx = i; c.lap = -1; c.maxLap = 0; c.passedHalf = true;
       c.lapStart = 0; c.lastLap = 0; c.best = 0;
       c.finished = false; c.finishTime = 0; c.place = 0;
     });
@@ -162,7 +163,9 @@ export class Race {
   progress(c) {
     const t = this.track, prev = c.idx;
     c.idx = nearest(t, c.x, c.y, c.idx).i;
-    if (c.idx > t.n * 0.4 && c.idx < t.n * 0.6) c.passedHalf = true;
+    // Halfway counts only when crossed forwards, and is undone when reversed over.
+    const half = t.n / 2;
+    if (Math.abs(c.idx - prev) < half && (prev < half) !== (c.idx < half)) c.passedHalf = c.idx >= half;
     // Wrapped forwards past the line?
     if (prev > t.n - 60 && c.idx < 60 && c.passedHalf) {
       c.lap++;
@@ -189,11 +192,7 @@ export class Race {
   }
 
   // Distance raced, for ordering cars that have not finished.
-  distance(c) {
-    const i = c.idx;
-    const before = i > this.track.n - 60 && !c.passedHalf && c.lap === 0 ? i - this.track.n : i;
-    return c.lap * this.track.n + before;
-  }
+  distance(c) { return c.lap * this.track.n + c.idx; }
 
   standings() {
     const s = [...this.cars].sort((a, b) => {
