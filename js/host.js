@@ -336,6 +336,7 @@ function renderRace() {
     center: h('div', { class: 'center' }),
     results: h('div', { class: 'results hidden' }),
   };
+  lastBoard = ''; // the new board starts empty, so fill it even if the order is the same
   mount(h('section', { class: 'tv race' },
     cv,
     h('header', { class: 'hud' },
