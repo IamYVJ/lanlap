@@ -107,7 +107,9 @@ function hello(conn, m) {
   refresh();
 }
 
-function lead() { return humans().find((p) => p.conn && !p.kb) || null; }
+// Phones check in at least every 2 s, so a longer silence means locked or gone.
+const awake = (p) => p.bot || p.kb || (!!p.conn && performance.now() - p.seen < 6000);
+function lead() { return humans().find((p) => !p.kb && awake(p)) || null; }
 function humans() { return [...S.players.values()].filter((p) => !p.bot); }
 function bots() { return [...S.players.values()].filter((p) => p.bot); }
 function freeColor() {
@@ -260,8 +262,8 @@ function renderLobby() {
   for (let i = 0; i < MAX; i++) {
     const p = players[i];
     if (!p) { slots.push(h('li', { class: 'slot empty' }, h('span', { class: 'num' }, String(i + 1).padStart(2, '0')), h('span', { class: 'nm' }, 'Open seat'))); continue; }
-    const tag = p.bot ? 'Bot' : p.kb ? 'Keyboard' : p.conn ? (p === lead() ? 'Lead' : 'Ready') : 'Away';
-    slots.push(h('li', { class: 'slot' + (p.conn || p.bot ? '' : ' away') },
+    const tag = p.bot ? 'Bot' : p.kb ? 'Keyboard' : awake(p) ? (p === lead() ? 'Lead' : 'Ready') : 'Away';
+    slots.push(h('li', { class: 'slot' + (awake(p) ? '' : ' away') },
       h('span', { class: 'num' }, String(i + 1).padStart(2, '0')),
       h('span', { class: 'swatch', style: { background: p.color } }),
       h('span', { class: 'nm' }, p.name),
@@ -485,7 +487,7 @@ function showResults() {
 
 // ------------------------------------------------------------------ loop ---
 
-let acc = 0, last = 0, lastStatus = 0;
+let acc = 0, last = 0, lastStatus = 0, lastAwake = '';
 function frame(now) {
   requestAnimationFrame(frame);
   const r = S.race;
@@ -501,7 +503,12 @@ function frame(now) {
     // Coast a car whose phone stopped talking.
     for (const p of S.players.values()) if (p.car && p.conn && !p.kb && now - p.seen > 1500) zero(p.car);
     if (now - lastStatus > 250) { lastStatus = now; sendStatus(); }
-  } else if (now - lastStatus > 2000) { lastStatus = now; sendStatus(); }
+  } else if (now - lastStatus > 2000) {
+    lastStatus = now;
+    const who = [...S.players.values()].filter(awake).map((p) => p.token).join();
+    if (who !== lastAwake) { lastAwake = who; renderLobby(); }
+    sendStatus();
+  }
   last = now;
 }
 
