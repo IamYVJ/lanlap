@@ -212,6 +212,7 @@ function joinMidRace(p) {
 function toLobby() {
   S.screen = 'lobby';
   S.race = null;
+  sound.drive(null);
   for (const p of S.players.values()) p.car = null;
   renderLobby();
   sendStatus();
@@ -532,6 +533,7 @@ function frame(now) {
     lastCount = count;
     draw(acc / DT);
     updateHud();
+    sound.drive(r);
     // Coast a car whose phone stopped talking, and grey it out if that goes on.
     for (const p of S.players.values()) {
       if (!p.car) continue;

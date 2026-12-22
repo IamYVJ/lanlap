@@ -2,6 +2,7 @@
 // Audio, so there are no sound files. Phones stay silent and buzz instead.
 
 import { h, store } from './ui.js';
+import { WORLD } from './tracks.js';
 
 const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
 const LEVEL = 0.8;
@@ -70,6 +71,16 @@ export const soundButton = () => (ctx ? button : null);
 
 // ------------------------------------------------------------- building ---
 
+// Left or right in the speakers, from where it is on the circuit.
+function panned(x) {
+  if (!ctx.createStereoPanner) return ctx.createGain(); // older Safari: straight down the middle
+  const p = ctx.createStereoPanner();
+  p.pan.value = side(x);
+  return p;
+}
+const side = (x) => Math.max(-0.7, Math.min(0.7, (x / WORLD.w - 0.5) * 1.4));
+const ease = (param, v, slow = 0.05) => param.setTargetAtTime(v, ctx.currentTime, slow);
+
 // One note. f: pitch in Hz, sliding to `to`; t: delay; d: length; v: loudness.
 function tone(f, { to = f, t = 0, d = 0.15, v = 0.3, type = 'triangle' } = {}) {
   if (!live()) return;
@@ -90,4 +101,56 @@ function tone(f, { to = f, t = 0, d = 0.15, v = 0.3, type = 'triangle' } = {}) {
 export function beep(go = false) {
   tone(go ? 880 : 440, { d: go ? 0.7 : 0.18, v: 0.3 });
   tone(go ? 1760 : 880, { d: go ? 0.5 : 0.12, v: 0.08, type: 'square' });
+}
+
+// ------------------------------------------------------------- the race ---
+
+// Where each gear starts and ends, as a share of top speed. They overlap, so
+// a car sitting on a gear change doesn't flick between two.
+const GEARS = [[0, 0.3], [0.24, 0.52], [0.45, 0.76], [0.68, 1.05]];
+const engines = new Map(); // car id -> voice
+let tuned = 0;
+
+function engine(k) {
+  const a = ctx.createOscillator(), b = ctx.createOscillator(), low = ctx.createGain();
+  const tone = ctx.createBiquadFilter(), g = ctx.createGain(), p = panned(WORLD.w / 2);
+  a.type = 'sawtooth'; b.type = 'square'; low.gain.value = 0.5;
+  tone.type = 'lowpass'; tone.Q.value = 2;
+  g.gain.value = 0;
+  a.connect(tone); b.connect(low); low.connect(tone); tone.connect(g); g.connect(p); p.connect(master);
+  a.start(); b.start();
+  // Tune every car a little apart, or eight of them merge into one hum.
+  return { a, b, tone, g, p, gear: 0, tune: 0.88 + (k % 8) * 0.035 };
+}
+
+function stopEngine(id, e) {
+  engines.delete(id);
+  ease(e.g.gain, 0);
+  e.a.stop(ctx.currentTime + 0.4); e.b.stop(ctx.currentTime + 0.4);
+}
+
+// Follow the race. Called every frame; no race means silence.
+export function drive(race) {
+  if (!ctx || (race && ctx.currentTime - tuned < 0.04)) return; // 25 times a second is plenty
+  tuned = ctx.currentTime;
+  const cars = race && (race.phase === 'countdown' || race.phase === 'racing') ? race.cars : [];
+  for (const [id, e] of engines) if (!cars.some((c) => c.id === id)) stopEngine(id, e);
+  if (!live()) return;
+  const share = 1 / Math.sqrt(cars.length || 1);
+  cars.forEach((c, k) => {
+    let e = engines.get(c.id);
+    if (!e) engines.set(c.id, e = engine(k));
+    const speed = Math.min(1, Math.hypot(c.vx, c.vy) / 400), gas = c.finished ? 0 : c.gas;
+    while (speed > GEARS[e.gear][1]) e.gear++;
+    while (speed < GEARS[e.gear][0]) e.gear--;
+    const [from, to] = GEARS[e.gear];
+    let revs = (e.gear ? 0.45 : 0.1) + (e.gear ? 0.55 : 0.9) * (speed - from) / (to - from);
+    if (race.phase === 'countdown') revs = 0.1 + gas * 0.6; // revving on the grid
+    const pitch = (46 + 74 * revs + e.gear * 9) * e.tune;
+    ease(e.a.frequency, pitch); ease(e.b.frequency, pitch / 2);
+    ease(e.tone.frequency, 260 + 700 * revs + 500 * gas);
+    const loud = !c.connected ? 0 : (0.06 + 0.07 * revs + 0.05 * gas) * (c.bot ? 0.6 : 1) * (c.finished ? 0.4 : 1);
+    ease(e.g.gain, loud * share);
+    if (e.p.pan) ease(e.p.pan, side(c.x));
+  });
 }
