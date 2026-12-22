@@ -170,6 +170,24 @@ export function drive(race) {
   });
 }
 
+let playing = 0; // when the current tune ends
+function tune(notes, { gap = 0.1, d = 0.25, v = 0.2, bass = 0 } = {}) {
+  if (!live()) return;
+  playing = ctx.currentTime + notes.length * gap + d;
+  notes.forEach((f, k) => {
+    const long = k === notes.length - 1 ? d * 2 : d;
+    tone(f, { t: k * gap, d: long, v });
+    if (bass) tone(f / 2, { t: k * gap, d: long, v: bass, type: 'square' });
+  });
+}
+// Cars cross the line close together. A small chime gives way to a tune already playing.
+const chime = (...a) => { if (ctx && ctx.currentTime >= playing) tune(...a); };
+
+export const lap = () => chime([659, 988], { v: 0.18 });
+export const lastLap = () => tune([784, 784, 1175], { gap: 0.13, v: 0.22, bass: 0.1 });
+export const home = () => chime([659, 784, 988]);
+export const win = () => tune([523, 659, 784, 1047, 784, 1047], { gap: 0.13, d: 0.4, v: 0.26, bass: 0.09 });
+
 let bumped = 0;
 // A thump and a crunch. hard: 0 to 1. Two cars that hit each other both report it, so play one.
 export function bump(x, hard) {

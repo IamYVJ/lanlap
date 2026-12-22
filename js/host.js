@@ -558,10 +558,22 @@ function onEvent(e) {
   } else if (e.type === 'finish' || e.type === 'lap') {
     const p = S.players.get(e.car.id);
     p?.conn?.send({ t: e.type });
+    lineSound(e);
   } else if (e.type === 'done') {
     sendStatus();
     showResults();
   } else if (e.type === 'go') { sound.beep(true); sendStatus(); }
+}
+
+// The leader's last lap and the win are for the room. Other laps and finishes
+// sound only for people, or a grid of bots would chime all race long.
+function lineSound({ type, car: c }) {
+  const r = S.race;
+  if (type === 'finish') {
+    if (c.finishTime === r.firstFinish) sound.win();
+    else if (!c.bot) sound.home();
+  } else if (c.maxLap === r.laps - 1 && c.maxLap > 0 && !r.cars.some((o) => o !== c && o.maxLap >= c.maxLap)) sound.lastLap();
+  else if (!c.bot && c.maxLap > 0) sound.lap();
 }
 
 function keyboardDrive() {
