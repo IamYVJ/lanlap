@@ -202,6 +202,7 @@ function joinMidRace(p) {
   const i = (t.n - 20) % t.n;
   p.car.x = t.xs[i]; p.car.y = t.ys[i]; p.car.a = Math.atan2(t.ty[i], t.tx[i]); p.car.idx = i;
   r.cars.push(p.car);
+  resize(); // the leaderboard just grew
 }
 
 function toLobby() {
@@ -351,12 +352,31 @@ function resize() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = cv.clientWidth, hgt = cv.clientHeight;
   cv.width = Math.round(w * dpr); cv.height = Math.round(hgt * dpr);
-  const pad = 0.06;
-  const s = Math.min(w * (1 - pad * 2) / WORLD.w, hgt * (1 - pad * 2.4) / WORLD.h);
-  view = { s: s * dpr, ox: (w - WORLD.w * s) / 2 * dpr, oy: ((hgt - WORLD.h * s) / 2 + hgt * 0.02) * dpr };
+  const v = fitTrack(w, hgt);
+  view = { s: v.s * dpr, ox: v.ox * dpr, oy: v.oy * dpr };
   marks = null;
 }
 addEventListener('resize', resize);
+
+// Centre the circuit. If the leaderboard in the bottom right corner would cover
+// any road, slide the circuit left, and shrink it only if that is not enough.
+function fitTrack(w, hgt) {
+  const pad = 0.06, full = Math.min(w * (1 - pad * 2) / WORLD.w, hgt * (1 - pad * 2.4) / WORLD.h);
+  const at = (s) => ({ s, ox: (w - WORLD.w * s) / 2, oy: (hgt - WORLD.h * s) / 2 + hgt * 0.02 });
+  const r = S.race;
+  if (!r) return at(full);
+  const t = r.track, minX = Math.min(...t.xs), half = ROAD / 2 + 17; // road and verge
+  const boardX = w - clamp(w * 0.03, 18, 48) - 200, boardY = hgt - clamp(hgt * 0.03, 16, 40) - r.cars.length * 34 - 6;
+  for (let s = full; s > full * 0.5; s *= 0.98) {
+    const v = at(s);
+    let over = 0;
+    for (let i = 0; i < t.n; i++) {
+      if ((t.ys[i] + half) * s + v.oy > boardY) over = Math.max(over, (t.xs[i] + half) * s + v.ox - boardX);
+    }
+    if ((minX - half) * s + v.ox - over >= Math.min(12, (minX - half) * s + v.ox)) return { ...v, ox: v.ox - over };
+  }
+  return at(full);
+}
 
 function buildMarks() {
   marks = document.createElement('canvas');

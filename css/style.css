@@ -146,13 +146,13 @@ em { font-style: italic; }
 .lapbig span { color: var(--ink-2); }
 .board {
   position: absolute; right: clamp(18px, 3vw, 48px); bottom: clamp(16px, 3vh, 40px); list-style: none;
-  min-width: 200px; border-top: 1.5px solid var(--ink); pointer-events: none;
+  width: 200px; border-top: 1.5px solid var(--ink); pointer-events: none; /* fitTrack() in host.js counts on this size */
   background: rgba(242,240,235,.88); padding: 0 10px 4px; box-shadow: 0 0 0 1px rgba(242,240,235,.88);
 }
 .board li { display: flex; align-items: center; gap: 10px; height: 34px; border-bottom: 1px solid var(--rule); font-weight: 500; }
 .board li.away { opacity: .4; }
 .board .pos { font: 400 22px/1 var(--serif); width: 22px; }
-.board .nm { flex: 1; }
+.board .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .flag { font-size: 10px; }
 .center { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .center b { font: 400 clamp(160px, 26vw, 400px)/1 var(--serif); color: var(--signal); font-weight: 400; animation: pop .9s ease-out both; }
