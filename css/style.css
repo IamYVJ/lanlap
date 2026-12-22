@@ -88,6 +88,13 @@ em { font-style: italic; }
 .tv { height: 100vh; height: 100dvh; overflow: hidden; }
 .lobby { display: flex; flex-direction: column; padding: clamp(20px, 3.2vw, 56px); gap: clamp(16px, 3vh, 40px); }
 .lobby header { display: flex; justify-content: space-between; align-items: center; }
+.lobby header .right { display: flex; align-items: center; gap: 20px; }
+.sound {
+  height: 32px; padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule); background: var(--paper);
+  font: 600 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); pointer-events: auto;
+}
+.sound:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.sound.asks { background: var(--signal); color: #fff; box-shadow: none; }
 .status { display: inline-flex; align-items: center; gap: 8px; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
 .status.online i { background: #00a37a; }
@@ -141,6 +148,7 @@ em { font-style: italic; }
 }
 .hud .left { display: flex; align-items: baseline; gap: 16px; }
 .hud .right { display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; }
+.hud .sound { margin-right: 10px; }
 .mini-code { font: 400 28px/1 var(--serif); letter-spacing: .08em; }
 .lapbig { font: 400 clamp(36px, 4vw, 64px)/1 var(--serif); text-align: center; }
 .lapbig span { color: var(--ink-2); }

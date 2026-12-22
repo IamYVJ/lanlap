@@ -4,6 +4,7 @@ import { h, mount, wordmark, store, cleanName, loadScript, ordinal } from './ui.
 import * as net from './net.js';
 import { TRACKS, WORLD, ROAD, tracePath } from './tracks.js';
 import { Race, makeCar, COLORS, CAR, DT, fmtTime } from './game.js';
+import * as sound from './sound.js';
 
 const MAX = 8;
 const LAP_CHOICES = [1, 3, 5, 10];
@@ -286,7 +287,8 @@ function renderLobby() {
   mount(h('section', { class: 'tv lobby' },
     h('header', {},
       wordmark(),
-      h('span', { class: 'label status ' + S.status }, h('i'), statusText)),
+      h('div', { class: 'right' }, sound.soundButton(),
+        h('span', { class: 'label status ' + S.status }, h('i'), statusText))),
     h('div', { class: 'cols' },
       h('div', { class: 'join' },
         h('span', { class: 'label' }, 'Join on your phone'),
@@ -347,7 +349,7 @@ function renderRace() {
     h('header', { class: 'hud' },
       h('div', { class: 'left' }, wordmark('small'), h('span', { class: 'label' }, TRACKS[S.trackIx].name)),
       hud.lap,
-      h('div', { class: 'right' }, h('span', { class: 'label' }, 'Join'), h('span', { class: 'mini-code' }, S.code))),
+      h('div', { class: 'right' }, sound.soundButton(), h('span', { class: 'label' }, 'Join'), h('span', { class: 'mini-code' }, S.code))),
     hud.board, hud.center, hud.results));
   ctx = cv.getContext('2d');
   resize();
@@ -568,6 +570,7 @@ addEventListener('keydown', (e) => {
   if (!S.code) return;
   S.keys.add(e.code);
   if (e.target.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (sound.isSoundKey(e)) { if (!e.repeat) sound.toggleSound(); return; }
   if (S.screen === 'lobby') {
     if (e.key === 'Enter') startRace();
     else if (e.key === 'b' || e.key === 'B') addBot();
@@ -589,6 +592,7 @@ async function keepAwake() {
 
 export function startHost() {
   keepAwake();
+  sound.startSound();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.body.classList.add('is-tv');
   const saved = net.cleanCode(store.sget('code'));

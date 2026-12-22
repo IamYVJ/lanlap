@@ -30,7 +30,10 @@ Phones buzz on bumps, laps and the finish (Android). Both the phones and the big
 | Esc | Back to the lobby |
 | B | Add a bot |
 | [ and ] | Previous and next circuit |
+| M | Sound on or off |
 | K | Add a keyboard driver (arrows or WASD), handy for trying it alone |
+
+Sound plays on the big screen only. Browsers keep a page silent until someone clicks it or presses a key, so if the button at the top says **Turn on sound**, press it once. Your choice of on or off is remembered.
 
 ## Circuits
 
@@ -54,6 +57,7 @@ For development, add `?net=local` to the address to use same-browser tabs instea
 | `js/host.js` | TV: room, lobby, race loop and rendering |
 | `js/pad.js` | Phone controller |
 | `js/game.js` | Car physics, laps, standings and bots |
+| `js/sound.js` | Sound for the big screen, made in code |
 | `js/tracks.js` | Circuits as closed splines |
 | `js/net.js` | PeerJS and local transports |
 | `vendor/` | PeerJS 1.5.4, unchanged, with its licence |
