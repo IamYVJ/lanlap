@@ -21,7 +21,9 @@ const S = {
 
 // ------------------------------------------------------------ networking ---
 
+let idTries = 0;
 function openRoom(code) {
+  if (code !== S.code) idTries = 0;
   S.code = code;
   store.sset('code', code);
   S.status = 'connecting';
@@ -31,7 +33,13 @@ function openRoom(code) {
     down: () => { S.status = 'offline'; renderLobby(); },
     join: onConn,
     error: (e) => {
-      if (e?.type === 'unavailable-id') { openRoom(net.randomCode()); return; }
+      if (e?.type === 'unavailable-id') {
+        // After a refresh the broker can hold our old id for up to a minute. If
+        // phones know this code, keep asking for it before moving to a new one.
+        if (store.sget('joined') === S.code && idTries++ < 25) setTimeout(() => openRoom(S.code), 3000);
+        else openRoom(net.randomCode());
+        return;
+      }
       if (e?.type === 'peer-unavailable') return;
       S.status = 'offline';
       renderLobby();
@@ -88,6 +96,7 @@ function hello(conn, m) {
     }
     p = { token, name, color: freeColor(), conn, car: null, seen: performance.now() };
     S.players.set(token, p);
+    store.sset('joined', S.code);
     if (S.screen === 'race' && S.race) joinMidRace(p);
   } else {
     if (p.conn && p.conn !== conn) p.conn.close();
