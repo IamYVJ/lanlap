@@ -20,7 +20,7 @@ Couch racing for up to eight. The race runs on a TV or laptop; every player's ph
 | Go | Accelerate. |
 | Brake | Brake, then reverse when stopped. |
 
-Phones buzz on bumps, laps and the finish (Android). The screen is kept awake while you race.
+Phones buzz on bumps, laps and the finish (Android). Both the phones and the big screen are kept awake.
 
 ### On the screen
 

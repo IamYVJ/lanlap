@@ -581,7 +581,14 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => S.keys.delete(e.code));
 
+// Nobody touches the TV while phones drive, so ask it not to dim or sleep.
+async function keepAwake() {
+  try { await navigator.wakeLock?.request('screen'); } catch { /* not allowed */ }
+}
+
 export function startHost() {
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.body.classList.add('is-tv');
   const saved = net.cleanCode(store.sget('code'));
   openRoom(saved.length === 4 ? saved : net.randomCode());
