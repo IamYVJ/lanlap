@@ -35,6 +35,7 @@ function form(err = '') {
     if (c.length !== 4) { code.focus(); return; }
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
+    P.everConnected = false; P.misses = 0; P.retry = 0;
     store.set('name', n);
     goFull();
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
@@ -54,6 +55,16 @@ function form(err = '') {
 
 // ------------------------------------------------------------ networking ---
 
+// Leave for good. Let go of the link before closing it, so that closing it is
+// not mistaken for a dropped line and retried.
+function leave(why) {
+  const link = P.link;
+  P.link = null; P.conn = null;
+  clearTimeout(retryTimer); retryTimer = 0;
+  link?.close();
+  form(why);
+}
+
 function connect() {
   P.st = { ph: 'connecting' };
   buildPad();
@@ -68,8 +79,7 @@ function connect() {
     },
     error: (e) => {
       if (e?.type === 'peer-unavailable' && !P.everConnected && ++P.misses >= 3) {
-        P.link?.close();
-        form(`No race found for ${P.code}. Check the code on the screen.`);
+        leave(`No race found for ${P.code}. Check the code on the screen.`);
         return;
       }
       lost();
@@ -101,8 +111,8 @@ function onMsg(m) {
     case 'bump': buzz(20 + Math.round(m.s * 60)); break;
     case 'lap': buzz([30, 60, 30]); break;
     case 'finish': buzz([60, 80, 120]); break;
-    case 'full': P.link?.close(); form('That race is full (8 drivers).'); break;
-    case 'kick': P.link?.close(); P.link = null; form('You were removed from the race.'); break;
+    case 'full': leave('That race is full (8 drivers).'); break;
+    case 'kick': leave('You were removed from the race.'); break;
     default:
   }
 }
