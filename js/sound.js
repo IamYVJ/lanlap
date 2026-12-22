@@ -146,9 +146,11 @@ function stopEngine(id, e) {
 export function drive(race) {
   if (!ctx || (race && ctx.currentTime - tuned < 0.04)) return; // 25 times a second is plenty
   tuned = ctx.currentTime;
+  if (!race) tyres([]);
   const cars = race && (race.phase === 'countdown' || race.phase === 'racing') ? race.cars : [];
   for (const [id, e] of engines) if (!cars.some((c) => c.id === id)) stopEngine(id, e);
   if (!live()) return;
+  tyres(cars, race);
   const share = 1 / Math.sqrt(cars.length || 1);
   cars.forEach((c, k) => {
     let e = engines.get(c.id);
@@ -187,4 +189,32 @@ export function bump(x, hard) {
   ng.gain.exponentialRampToValueAtTime(0.0001, at + d * 0.6);
   n.connect(f); f.connect(ng); ng.connect(p);
   n.start(at, Math.random()); n.stop(at + d);
+}
+
+// All the cars share one squeal and one rumble of grass, as loud as the worst of them.
+let squeal = null, grass = null;
+function hiss(type, f, q) {
+  const n = noiseSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+  b.type = type; b.frequency.value = f; b.Q.value = q;
+  g.gain.value = 0;
+  n.connect(b); b.connect(g); g.connect(master);
+  n.start();
+  return g.gain;
+}
+
+function tyres(cars, race) {
+  if (!squeal) {
+    if (!cars.length) return;
+    squeal = hiss('bandpass', 1150, 7);
+    grass = hiss('lowpass', 420, 1);
+  }
+  let slide = 0, rough = 0;
+  if (race?.phase === 'racing') for (const c of cars) {
+    if (c.finished) continue;
+    const part = c.bot ? 0.5 : 1, speed = Math.hypot(c.vx, c.vy);
+    if (c.offroad) rough = Math.max(rough, part * Math.min(1, speed / 150));
+    else slide = Math.max(slide, part * Math.min(1, (Math.abs(c.vy * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 28) / 50)); // full lock at speed slides at 75 to 90
+  }
+  ease(squeal, slide * 0.5, 0.06);
+  ease(grass, rough * 0.4, 0.06);
 }
