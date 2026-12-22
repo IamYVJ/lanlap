@@ -13,6 +13,11 @@ const P = {
   sent: '', sentAt: 0, wake: null,
 };
 store.set('token', P.token);
+if (net.transport === 'local') {
+  // Local test phones share one browser, so each tab needs an id of its own.
+  P.token = store.sget('token') || uid();
+  store.sset('token', P.token);
+}
 
 function clampSens(v) { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50; }
 
