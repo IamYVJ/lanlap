@@ -68,19 +68,22 @@ function peerHost(code, h) {
 }
 
 function peerJoin(code, h) {
-  let dead = false, live = false;
+  let dead = false, live = false, timer = 0;
+  // The broker found the TV but no direct link opened, as on guest Wi-Fi.
+  const noRoute = () => { clearTimeout(timer); if (!dead && !live) h.error?.({ type: 'no-route' }); };
   const peer = new Peer({ debug: 0 });
   peer.on('open', () => {
     const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
     const conn = makeConn(peer.id, (m) => dc.send(m), () => dc.close());
-    dc.on('open', () => { live = true; h.open?.(conn); });
+    timer = setTimeout(noRoute, 20000);
+    dc.on('open', () => { clearTimeout(timer); live = true; h.open?.(conn); });
     dc.on('data', (m) => conn._data(m));
     dc.on('close', () => { live = false; conn._closed(); });
-    dc.on('error', () => { live = false; conn._closed(); });
+    dc.on('error', () => { if (!live) { noRoute(); return; } live = false; conn._closed(); });
   });
   // Once the race link is up, trouble with the broker is not our problem.
-  peer.on('error', (e) => { if (!dead && !live) h.error?.(e); });
-  return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
+  peer.on('error', (e) => { if (!dead && !live) { clearTimeout(timer); h.error?.(e); } });
+  return { close() { dead = true; clearTimeout(timer); try { peer.destroy(); } catch { /* ignore */ } } };
 }
 
 // ------------------------------------------------------ BroadcastChannel ---

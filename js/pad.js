@@ -35,7 +35,7 @@ function form(err = '') {
     if (c.length !== 4) { code.focus(); return; }
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
-    P.joined = true; P.everConnected = false; P.misses = 0; P.retry = 0;
+    P.joined = true; P.everConnected = false; P.noRoute = false; P.misses = 0; P.retry = 0;
     store.set('name', n);
     goFull();
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
@@ -72,7 +72,7 @@ function connect() {
   P.link?.close();
   P.link = net.join(P.code, {
     open: (conn) => {
-      P.conn = conn; P.everConnected = true; P.misses = 0; P.retry = 0;
+      P.conn = conn; P.everConnected = true; P.noRoute = false; P.misses = 0; P.retry = 0;
       conn.onData = onMsg;
       conn.onClose = () => { if (P.conn === conn) { P.conn = null; lost(); } };
       conn.send({ t: 'hello', token: P.token, name: P.name });
@@ -82,6 +82,7 @@ function connect() {
         leave(`No race found for ${P.code}. Check the code on the screen.`);
         return;
       }
+      if (e?.type === 'no-route') P.noRoute = true;
       lost();
     },
   });
@@ -164,12 +165,14 @@ function status() {
   // Updates arrive several times a second. Leave a card that hasn't changed
   // alone, or its button is swapped out from under a tap.
   const card = JSON.stringify([s.ph, s.fin, s.fin && [s.place, s.time], s.ph !== 'racing' && s.best, s.lead, s.cd,
-    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt]);
+    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.noRoute]);
   if (el.overlay.dataset.card === card) return;
   el.overlay.dataset.card = card;
 
   let ov = null;
-  if (s.ph === 'connecting') ov = msg('Finding the screen…', P.code);
+  if (P.noRoute && (s.ph === 'connecting' || s.ph === 'reconnecting')) {
+    ov = msg('Can’t reach the screen.', 'Put this phone and the screen on the same Wi-Fi, not a guest network. Still trying…');
+  } else if (s.ph === 'connecting') ov = msg('Finding the screen…', P.code);
   else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', 'Hold tight, your car is waiting.');
   else if (s.ph === 'lobby') {
     ov = h('div', { class: 'card' },
