@@ -83,3 +83,11 @@ function tone(f, { to = f, t = 0, d = 0.15, v = 0.3, type = 'triangle' } = {}) {
   o.connect(g); g.connect(master);
   o.start(at); o.stop(at + d + 0.02);
 }
+
+// ----------------------------------------------------------- the moments ---
+
+// Three short beeps, then a long one an octave up.
+export function beep(go = false) {
+  tone(go ? 880 : 440, { d: go ? 0.7 : 0.18, v: 0.3 });
+  tone(go ? 1760 : 880, { d: go ? 0.5 : 0.12, v: 0.08, type: 'square' });
+}

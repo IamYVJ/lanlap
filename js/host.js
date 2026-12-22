@@ -192,6 +192,7 @@ function startRace() {
   race.start(3);
   S.race = race;
   S.screen = 'race';
+  lastCount = 0;
   marks = null;
   renderRace();
   sendStatus();
@@ -515,7 +516,7 @@ function showResults() {
 
 // ------------------------------------------------------------------ loop ---
 
-let acc = 0, last = 0, lastStatus = 0, lastAwake = '';
+let acc = 0, last = 0, lastStatus = 0, lastAwake = '', lastCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const r = S.race;
@@ -526,6 +527,9 @@ function frame(now) {
     while (acc >= DT) { r.step(DT); acc -= DT; }
     for (const e of r.events) onEvent(e);
     r.events.length = 0;
+    const count = r.phase === 'countdown' ? Math.ceil(r.countdown) : 0;
+    if (count && count !== lastCount) sound.beep();
+    lastCount = count;
     draw(acc / DT);
     updateHud();
     // Coast a car whose phone stopped talking, and grey it out if that goes on.
@@ -554,7 +558,7 @@ function onEvent(e) {
   } else if (e.type === 'done') {
     sendStatus();
     showResults();
-  } else if (e.type === 'go') sendStatus();
+  } else if (e.type === 'go') { sound.beep(true); sendStatus(); }
 }
 
 function keyboardDrive() {
