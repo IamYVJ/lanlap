@@ -580,6 +580,7 @@ addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') toLobby();
 });
 addEventListener('keyup', (e) => S.keys.delete(e.code));
+addEventListener('blur', () => S.keys.clear()); // a key let go in another window is never reported here
 
 // Nobody touches the TV while phones drive, so ask it not to dim or sleep.
 async function keepAwake() {
