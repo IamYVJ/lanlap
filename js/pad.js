@@ -61,6 +61,7 @@ function leave(why) {
   const link = P.link;
   P.link = null; P.conn = null; P.joined = false;
   clearTimeout(retryTimer); retryTimer = 0;
+  P.noRoute = false; P.retry = 0;
   link?.close();
   form(why);
 }
@@ -165,7 +166,7 @@ function status() {
   // Updates arrive several times a second. Leave a card that hasn't changed
   // alone, or its button is swapped out from under a tap.
   const card = JSON.stringify([s.ph, s.fin, s.fin && [s.place, s.time], s.ph !== 'racing' && s.best, s.lead, s.cd,
-    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.noRoute]);
+    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.noRoute, P.retry > 3]);
   if (el.overlay.dataset.card === card) return;
   el.overlay.dataset.card = card;
 
@@ -173,7 +174,7 @@ function status() {
   if (P.noRoute && (s.ph === 'connecting' || s.ph === 'reconnecting')) {
     ov = msg('Can’t reach the screen.', 'Put this phone and the screen on the same Wi-Fi, not a guest network. Still trying…');
   } else if (s.ph === 'connecting') ov = msg('Finding the screen…', P.code);
-  else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', 'Hold tight, your car is waiting.');
+  else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', P.retry > 3 ? 'No answer yet. Is LanLap still open on the screen?' : 'Hold tight, your car is waiting.');
   else if (s.ph === 'lobby') {
     ov = h('div', { class: 'card' },
       h('span', { class: 'label' }, `${s.track} · ${s.laps} ${s.laps === 1 ? 'lap' : 'laps'} · ${s.n} in`),
@@ -200,6 +201,9 @@ function status() {
         ? (s.lead ? h('button', { class: 'btn solid wide', onclick: () => send({ t: 'go' }) }, 'Race again')
           : h('p', { class: 'hint' }, 'Waiting for the lead driver.'))
         : h('p', { class: 'hint' }, 'Waiting for the others to finish.'));
+  }
+  if ((P.noRoute || P.retry > 3) && (s.ph === 'connecting' || s.ph === 'reconnecting')) {
+    ov.append(h('button', { class: 'btn ghost', onclick: () => leave('') }, 'Change code'));
   }
   el.overlay.replaceChildren(...(ov ? [ov] : []));
   el.overlay.classList.toggle('on', !!ov);
