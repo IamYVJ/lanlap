@@ -94,7 +94,7 @@ function connect() {
 let retryTimer = 0;
 function lost() {
   if (retryTimer) return;
-  P.st = { ...P.st, ph: 'reconnecting' };
+  P.st = { ...P.st, ph: P.everConnected ? 'reconnecting' : 'connecting' };
   status();
   const wait = Math.min(5000, 800 + P.retry++ * 700);
   retryTimer = setTimeout(() => { retryTimer = 0; connect(); }, wait);
