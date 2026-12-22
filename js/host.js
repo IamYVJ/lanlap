@@ -552,6 +552,7 @@ function frame(now) {
 
 function onEvent(e) {
   if (e.type === 'bump') {
+    sound.bump(e.car.x, Math.min(1, e.strength / 300));
     const p = S.players.get(e.car.id);
     p?.conn?.send({ t: 'bump', s: Math.min(1, e.strength / 300) });
   } else if (e.type === 'finish' || e.type === 'lap') {

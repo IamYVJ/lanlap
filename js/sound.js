@@ -95,6 +95,19 @@ function tone(f, { to = f, t = 0, d = 0.15, v = 0.3, type = 'triangle' } = {}) {
   o.start(at); o.stop(at + d + 0.02);
 }
 
+// Two seconds of noise, the raw material for bumps and tyres.
+let noise = null;
+function noiseSource() {
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = ctx.createBufferSource();
+  s.buffer = noise; s.loop = true;
+  return s;
+}
+
 // ----------------------------------------------------------- the moments ---
 
 // Three short beeps, then a long one an octave up.
@@ -153,4 +166,25 @@ export function drive(race) {
     ease(e.g.gain, loud * share);
     if (e.p.pan) ease(e.p.pan, side(c.x));
   });
+}
+
+let bumped = 0;
+// A thump and a crunch. hard: 0 to 1. Two cars that hit each other both report it, so play one.
+export function bump(x, hard) {
+  if (!live() || ctx.currentTime - bumped < 0.05) return;
+  const at = bumped = ctx.currentTime, v = 0.15 + 0.45 * hard, d = 0.12 + 0.12 * hard;
+  const p = panned(x), o = ctx.createOscillator(), og = ctx.createGain();
+  p.connect(master);
+  o.frequency.setValueAtTime(150, at);
+  o.frequency.exponentialRampToValueAtTime(45, at + d);
+  og.gain.setValueAtTime(v, at);
+  og.gain.exponentialRampToValueAtTime(0.0001, at + d);
+  o.connect(og); og.connect(p);
+  o.start(at); o.stop(at + d + 0.02);
+  const n = noiseSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
+  f.type = 'lowpass'; f.frequency.value = 500 + 1500 * hard;
+  ng.gain.setValueAtTime(v * 0.7, at);
+  ng.gain.exponentialRampToValueAtTime(0.0001, at + d * 0.6);
+  n.connect(f); f.connect(ng); ng.connect(p);
+  n.start(at, Math.random()); n.stop(at + d);
 }
