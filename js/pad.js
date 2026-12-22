@@ -38,6 +38,7 @@ function form(err = '') {
     P.joined = true; P.everConnected = false; P.noRoute = false; P.misses = 0; P.retry = 0;
     store.set('name', n);
     goFull();
+    buildPad(); // tilt updates the pad's labels, so it has to exist first
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
     connect();
   };
@@ -150,6 +151,8 @@ function layout() {
   if (!el.root) return;
   el.root.classList.toggle('tilt-mode', P.tilt);
   el.brake.firstChild.textContent = P.tilt ? 'Reverse' : 'Brake';
+  el.tiltBtn.textContent = P.tilt ? 'Tilt on' : 'Tilt off';
+  el.steer.querySelector('.zl').textContent = P.tilt ? 'Tilt' : 'Steer';
 }
 
 function status() {
@@ -324,8 +327,6 @@ async function setTilt(on) {
   }
   P.tilt = on; P.wantTilt = on;
   store.set('tilt', on);
-  el.tiltBtn.textContent = on ? 'Tilt on' : 'Tilt off';
-  el.steer.querySelector('.zl').textContent = on ? 'Tilt' : 'Steer';
   layout();
   apply();
   if (P.st.ph === 'lobby') status();
@@ -334,9 +335,8 @@ async function setTilt(on) {
 function tiltFailed(why) {
   P.tilt = false; P.wantTilt = false; P.tiltSteer = 0;
   store.set('tilt', false);
-  el.tiltBtn.textContent = why;
-  el.steer.querySelector('.zl').textContent = 'Steer';
   layout();
+  el.tiltBtn.textContent = why;
   apply();
   if (P.st.ph === 'lobby') status();
 }
