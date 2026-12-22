@@ -201,6 +201,7 @@ function joinMidRace(p) {
   const t = r.track;
   const i = (t.n - 20) % t.n;
   p.car.x = t.xs[i]; p.car.y = t.ys[i]; p.car.a = Math.atan2(t.ty[i], t.tx[i]); p.car.idx = i;
+  p.car.lapStart = r.time;
   r.cars.push(p.car);
   resize(); // the leaderboard just grew
 }
