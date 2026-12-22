@@ -268,7 +268,7 @@ function renderLobby() {
       h('span', { class: 'swatch', style: { background: p.color } }),
       h('span', { class: 'nm' }, p.name),
       h('span', { class: 'tag' }, tag),
-      (p.bot || p.kb) ? h('button', { class: 'x', title: 'Remove', onclick: () => removePlayer(p.token) }, '×') : null,
+      h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + p.name, onclick: () => removePlayer(p.token) }, '×'),
     ));
   }
 
