@@ -161,6 +161,13 @@ function status() {
   el.lap.textContent = s.lap ? `Lap ${s.lap}/${s.laps}` : '';
   el.root.dataset.ph = s.ph;
 
+  // Updates arrive several times a second. Leave a card that hasn't changed
+  // alone, or its button is swapped out from under a tap.
+  const card = JSON.stringify([s.ph, s.fin, s.fin && [s.place, s.time], s.ph !== 'racing' && s.best, s.lead, s.cd,
+    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt]);
+  if (el.overlay.dataset.card === card) return;
+  el.overlay.dataset.card = card;
+
   let ov = null;
   if (s.ph === 'connecting') ov = msg('Finding the screen…', P.code);
   else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', 'Hold tight, your car is waiting.');
