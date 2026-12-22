@@ -313,7 +313,8 @@ function apply() {
 // Lean for full lock comes from the sensitivity slider: 0 is 45°, 100 is 11°, 50 is 28° (the old fixed value).
 const tiltFull = () => (45 - P.sens * 0.34) * Math.PI / 180;
 const TILT_DEAD = 1.5 * Math.PI / 180; // ignore hand tremor around level
-let tiltSign = 0, tiltSeen = 0, tiltBound = false, tiltCheck = 0;
+let tiltSign = 0, tiltSure = false, tiltSeen = 0, tiltBound = false, tiltCheck = 0;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 async function setTilt(on) {
   if (on === P.tilt) { if (P.st.ph === 'lobby') status(); return; }
@@ -327,7 +328,7 @@ async function setTilt(on) {
     } catch { return tiltFailed('Allow motion'); }
     if (!('DeviceMotionEvent' in globalThis)) return tiltFailed('No sensor');
     if (!tiltBound) { addEventListener('devicemotion', onMotion); tiltBound = true; }
-    tiltSign = 0; tiltSeen = 0; P.tiltSteer = 0;
+    tiltSign = 0; tiltSure = false; tiltSeen = 0; P.tiltSteer = 0;
     clearTimeout(tiltCheck);
     tiltCheck = setTimeout(() => { if (P.tilt && !tiltSeen) tiltFailed('No sensor'); }, 1500);
   }
@@ -355,12 +356,12 @@ function onMotion(e) {
   const sx = g.x * Math.cos(th) - g.y * Math.sin(th);
   const sy = g.x * Math.sin(th) + g.y * Math.cos(th);
   const sz = g.z || 0;
-  if (!tiltSign) {
+  if (!tiltSure) {
     // Android reports gravity as pointing up and iOS as pointing down. Held
-    // like a wheel, "up" lies toward the top of the screen and out of its face,
-    // so the sign of sy + sz tells us which one we have.
-    if (Math.abs(sy + sz) < 3) return;
-    tiltSign = sy + sz > 0 ? 1 : -1;
+    // upright, "up" lies toward the top of the screen, so the sign of sy settles
+    // which one we have. Held flat, face up or face down, it can't: go by the
+    // kind of phone until it is held upright.
+    if (Math.abs(sy) > 5 && Math.abs(sy) > Math.abs(sz)) { tiltSign = sy > 0 ? 1 : -1; tiltSure = true; } else tiltSign = IOS ? -1 : 1;
   }
   tiltSeen++;
   const roll = Math.atan2(-sx * tiltSign, Math.hypot(sy, sz));
