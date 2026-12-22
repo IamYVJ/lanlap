@@ -6,7 +6,7 @@ import { fmtTime } from './game.js';
 
 const P = {
   code: '', name: store.get('name', ''), token: store.get('token') || uid(),
-  link: null, conn: null, everConnected: false, misses: 0, retry: 0,
+  link: null, conn: null, joined: false, everConnected: false, misses: 0, retry: 0,
   st: { ph: 'connecting' },
   steer: 0, gas: 0, brake: 0, tilt: false, tiltSteer: 0, wantTilt: !!store.get('tilt', false),
   sens: clampSens(store.get('tiltSens', 50)),
@@ -35,7 +35,7 @@ function form(err = '') {
     if (c.length !== 4) { code.focus(); return; }
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
-    P.everConnected = false; P.misses = 0; P.retry = 0;
+    P.joined = true; P.everConnected = false; P.misses = 0; P.retry = 0;
     store.set('name', n);
     goFull();
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
@@ -59,7 +59,7 @@ function form(err = '') {
 // not mistaken for a dropped line and retried.
 function leave(why) {
   const link = P.link;
-  P.link = null; P.conn = null;
+  P.link = null; P.conn = null; P.joined = false;
   clearTimeout(retryTimer); retryTimer = 0;
   link?.close();
   form(why);
@@ -383,7 +383,7 @@ async function keepAwake() {
   try { P.wake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && P.code) {
+  if (document.visibilityState === 'visible' && P.joined) {
     keepAwake();
     if (!P.conn && !retryTimer) connect();
   }
