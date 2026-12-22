@@ -99,6 +99,7 @@ function hello(conn, m) {
     p = { token, name, color: freeColor(), conn, car: null, seen: performance.now() };
     S.players.set(token, p);
     store.sset('joined', S.code);
+    sound.join();
     if (S.screen === 'race' && S.race) joinMidRace(p);
   } else {
     if (p.conn && p.conn !== conn) p.conn.close();

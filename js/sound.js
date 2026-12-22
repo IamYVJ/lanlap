@@ -183,6 +183,7 @@ function tune(notes, { gap = 0.1, d = 0.25, v = 0.2, bass = 0 } = {}) {
 // Cars cross the line close together. A small chime gives way to a tune already playing.
 const chime = (...a) => { if (ctx && ctx.currentTime >= playing) tune(...a); };
 
+export const join = () => chime([523, 784], { gap: 0.08, d: 0.14 });
 export const lap = () => chime([659, 988], { v: 0.18 });
 export const lastLap = () => tune([784, 784, 1175], { gap: 0.13, v: 0.22, bass: 0.1 });
 export const home = () => chime([659, 784, 988]);
