@@ -62,7 +62,7 @@ export class Race {
   start(countdown = 3) {
     this.grid();
     this.phase = 'countdown';
-    this.countdown = countdown + 0.999;
+    this.countdown = countdown;
   }
 
   step(dt) {
