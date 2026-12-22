@@ -41,6 +41,7 @@ function openRoom(code) {
         return;
       }
       if (e?.type === 'peer-unavailable') return;
+      if (e?.type === 'not-loaded') { S.status = 'broken'; renderLobby(); return; }
       S.status = 'offline';
       renderLobby();
       setTimeout(() => { if (S.status === 'offline') openRoom(S.code); }, 4000);
@@ -258,7 +259,10 @@ function renderLobby() {
   const players = [...S.players.values()];
   const track = TRACKS[S.trackIx];
   const url = joinURL();
-  const statusText = { connecting: 'Opening room…', online: 'Room open', offline: 'Can’t reach the broker. Retrying…' }[S.status];
+  const statusText = {
+    connecting: 'Opening room…', online: 'Room open', offline: 'Can’t reach the broker. Retrying…',
+    broken: 'Part of LanLap didn’t load. Refresh this page.',
+  }[S.status];
 
   const slots = [];
   for (let i = 0; i < MAX; i++) {

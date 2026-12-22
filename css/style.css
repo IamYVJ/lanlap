@@ -91,7 +91,7 @@ em { font-style: italic; }
 .status { display: inline-flex; align-items: center; gap: 8px; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
 .status.online i { background: #00a37a; }
-.status.offline i { background: var(--signal); }
+.status.offline i, .status.broken i { background: var(--signal); }
 .lobby .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(24px, 5vw, 96px); }
 .join { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .code { display: flex; gap: .06em; font: 400 clamp(96px, 17vw, 260px)/.85 var(--serif); letter-spacing: -.02em; }

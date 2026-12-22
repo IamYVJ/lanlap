@@ -42,7 +42,16 @@ function makeConn(id, sendFn, closeFn) {
 
 // ---------------------------------------------------------------- PeerJS ---
 
+// PeerJS ships with the site, but a flaky connection can still lose the file.
+function missing(h) {
+  if (typeof Peer !== 'undefined') return null;
+  const t = setTimeout(() => h.error?.({ type: 'not-loaded' }), 0);
+  return { close() { clearTimeout(t); } };
+}
+
 function peerHost(code, h) {
+  const none = missing(h);
+  if (none) return none;
   let dead = false, wasOpen = false, tries = 0;
   const peer = new Peer(PREFIX + code, { debug: 0 });
   peer.on('open', () => { wasOpen = true; tries = 0; h.open?.(); });
@@ -68,6 +77,8 @@ function peerHost(code, h) {
 }
 
 function peerJoin(code, h) {
+  const none = missing(h);
+  if (none) return none;
   let dead = false, live = false, timer = 0;
   // The broker found the TV but no direct link opened, as on guest Wi-Fi.
   const noRoute = () => { clearTimeout(timer); if (!dead && !live) h.error?.({ type: 'no-route' }); };

@@ -84,6 +84,7 @@ function connect() {
         leave(`No race found for ${P.code}. Check the code on the screen.`);
         return;
       }
+      if (e?.type === 'not-loaded') { leave('Part of LanLap didn’t load. Refresh this page.'); return; }
       if (e?.type === 'no-route') P.noRoute = true;
       lost();
     },

@@ -56,5 +56,6 @@ For development, add `?net=local` to the address to use same-browser tabs instea
 | `js/game.js` | Car physics, laps, standings and bots |
 | `js/tracks.js` | Circuits as closed splines |
 | `js/net.js` | PeerJS and local transports |
+| `vendor/` | PeerJS 1.5.4, unchanged, with its licence |
 
 When you change anything in `css/` or `js/`, bump every `?v=N` in `index.html` to the same new number so returning visitors get the new files.
