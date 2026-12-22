@@ -7,7 +7,7 @@
 //   * BroadcastChannel (?net=local). Same-browser tabs, for development and
 //     offline testing without a broker.
 //
-// host(code, { open(), join(conn), error(err) })    -> { close() }
+// host(code, { open(), down(), join(conn), error(err) }) -> { close() }
 // join(code, { open(conn), error(err) })            -> { close() }
 // conn: { id, send(msg), close(), onData, onClose }
 
@@ -43,9 +43,9 @@ function makeConn(id, sendFn, closeFn) {
 // ---------------------------------------------------------------- PeerJS ---
 
 function peerHost(code, h) {
-  let dead = false;
+  let dead = false, wasOpen = false, tries = 0;
   const peer = new Peer(PREFIX + code, { debug: 0 });
-  peer.on('open', () => h.open?.());
+  peer.on('open', () => { wasOpen = true; tries = 0; h.open?.(); });
   peer.on('connection', (dc) => {
     const conn = makeConn(dc.peer, (m) => dc.send(m), () => dc.close());
     dc.on('open', () => h.join?.(conn));
@@ -53,23 +53,33 @@ function peerHost(code, h) {
     dc.on('close', () => conn._closed());
     dc.on('error', () => conn._closed());
   });
-  peer.on('disconnected', () => { if (!dead) { try { peer.reconnect(); } catch { /* error event follows */ } } });
-  peer.on('error', (e) => h.error?.(e));
+  // Losing the broker does not touch the phones already connected, so keep them
+  // and go back for the same id in the background, waiting longer each time.
+  peer.on('disconnected', () => {
+    if (dead || !wasOpen) return;
+    h.down?.();
+    setTimeout(() => {
+      if (dead || peer.destroyed || !peer.disconnected) return;
+      try { peer.reconnect(); } catch { /* destroyed meanwhile */ }
+    }, Math.min(15000, 1000 * 2 ** tries++));
+  });
+  peer.on('error', (e) => { if (!dead && !wasOpen) h.error?.(e); });
   return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
 }
 
 function peerJoin(code, h) {
-  let dead = false;
+  let dead = false, live = false;
   const peer = new Peer({ debug: 0 });
   peer.on('open', () => {
     const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
     const conn = makeConn(peer.id, (m) => dc.send(m), () => dc.close());
-    dc.on('open', () => h.open?.(conn));
+    dc.on('open', () => { live = true; h.open?.(conn); });
     dc.on('data', (m) => conn._data(m));
-    dc.on('close', () => conn._closed());
-    dc.on('error', () => conn._closed());
+    dc.on('close', () => { live = false; conn._closed(); });
+    dc.on('error', () => { live = false; conn._closed(); });
   });
-  peer.on('error', (e) => { if (!dead) h.error?.(e); });
+  // Once the race link is up, trouble with the broker is not our problem.
+  peer.on('error', (e) => { if (!dead && !live) h.error?.(e); });
   return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
 }
 

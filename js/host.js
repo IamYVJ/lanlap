@@ -28,6 +28,7 @@ function openRoom(code) {
   S.link?.close();
   S.link = net.host(code, {
     open: () => { S.status = 'online'; renderLobby(); },
+    down: () => { S.status = 'offline'; renderLobby(); },
     join: onConn,
     error: (e) => {
       if (e?.type === 'unavailable-id') { openRoom(net.randomCode()); return; }
