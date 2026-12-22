@@ -56,6 +56,7 @@ export class Race {
     });
     this.time = 0;
     this.firstFinish = 0;
+    this.idle = 0;
   }
 
   start(countdown = 3) {
@@ -78,9 +79,11 @@ export class Race {
     }
     this.collide();
     for (const c of this.cars) this.progress(c);
-    // Close the race when everyone is home, or 20 s after the winner.
+    // Close the race when everyone is home, or 20 s after the winner. Cars whose
+    // phone is gone get 5 s once someone has won, or 15 s to come back before that.
     const live = this.cars.filter((c) => !c.finished);
-    if (!live.length || (this.firstFinish && this.time - this.firstFinish > 20)) {
+    this.idle = live.some((c) => c.connected) ? 0 : this.idle + dt;
+    if (!live.length || this.idle > (this.firstFinish ? 5 : 15) || (this.firstFinish && this.time - this.firstFinish > 20)) {
       this.phase = 'done';
       this.events.push({ type: 'done' });
     }

@@ -9,7 +9,7 @@ Couch racing for up to eight. The race runs on a TV or laptop; every player's ph
 1. Open LanLap on the big screen and choose **Open on this screen**.
 2. Everyone scans the QR code (or opens the site and types the four-letter code) and enters a name.
 3. Pick a circuit and the number of laps, add bots if you like, then start. The first phone to join is the lead and can start the race from their phone too.
-4. First across the line after the last lap wins. The race closes when everyone is home, or 20 seconds after the winner.
+4. First across the line after the last lap wins. The race closes when everyone is home, or 20 seconds after the winner. Cars whose phone has gone don't hold it up.
 
 ### On the phone
 

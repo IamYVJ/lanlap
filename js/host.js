@@ -500,8 +500,12 @@ function frame(now) {
     r.events.length = 0;
     draw(acc / DT);
     updateHud();
-    // Coast a car whose phone stopped talking.
-    for (const p of S.players.values()) if (p.car && p.conn && !p.kb && now - p.seen > 1500) zero(p.car);
+    // Coast a car whose phone stopped talking, and grey it out if that goes on.
+    for (const p of S.players.values()) {
+      if (!p.car) continue;
+      p.car.connected = awake(p);
+      if (p.conn && !p.kb && now - p.seen > 1500) zero(p.car);
+    }
     if (now - lastStatus > 250) { lastStatus = now; sendStatus(); }
   } else if (now - lastStatus > 2000) {
     lastStatus = now;
