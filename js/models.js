@@ -104,7 +104,7 @@ export class Geo {
     }
     if (!caps) return;
     for (const [i, flip] of [[0, false], [rings.length - 1, true]]) {
-      const r = rings[i], [c, mm] = paint(Math.min(i, rings.length - 2), 0);
+      const r = rings[i], [c, mm] = paint(Math.min(i, rings.length - 2), -1);
       const mid = [0, 1, 2].map((q) => r.reduce((s, p) => s + p[q], 0) / N);
       for (let j = 0; j < N; j++) { const a = r[j], b = r[(j + 1) % N]; if (flip) this.tri(mid, b, a, c, mm); else this.tri(mid, a, b, c, mm); }
     }
@@ -145,7 +145,7 @@ export function car() {
   };
   g.loft(body.map(ring), (i, j) => {
     if (j === 6) return [INK, M.TRIM];
-    if (j === 13 || j === 0 || j === 12) return [INK, M.MATTE]; // belly and sills
+    if (j === 13 || j === 0 || j === 12 || (j < 0 && i)) return [INK, M.MATTE]; // belly, sills and grille
     return [INK, M.PAINT];
   });
   // Cabin: glass all round, with the roof painted.
@@ -158,12 +158,15 @@ export function car() {
   for (const s of [-1, 1]) g.box(-13.4, 6, s * 4.6, 1.6, 3.4, 0.7, INK);
   g.box(-14.2, 9.3, 0, 3.6, 0.8, 15.4, INK, { m: M.PAINT, base: true });
   for (const s of [-1, 1]) g.box(-14.2, 8, s * 8, 4.6, 2.9, 0.5, INK);
-  // Splitter, mirrors, lights.
+  // Bumper and number plate, splitter, mirrors, lights, exhausts.
+  g.box(-15.2, 1.3, 0, 1, 1.9, 12.6, INK, { base: true });
+  g.box(-15.4, 3.5, 0, 0.5, 1.2, 4, rgb('#f4f5f7'), { base: true });
   g.box(14.2, 1, 0, 3, 0.7, 13.4, INK);
   for (const s of [-1, 1]) {
     g.box(3.6, 6.2, s * 7.5, 1.4, 1.3, 1.6, INK, { m: M.PAINT });
     g.quad([12.4, 5.3, s * 6.6], [14.7, 4, s * 5.6], [14.5, 4.2, s * 3.8], [12.3, 5.4, s * 4.6], LAMP, M.GLOW);
-    g.box(-15, 4.1, s * 4.6, 0.7, 1.5, 3.4, RED, { m: M.BRAKE });
+    g.box(-15.35, 4.2, s * 4.2, 0.7, 1.2, 2.9, RED, { m: M.BRAKE, base: true });
+    g.box(-15.7, 1.6, s * 3, 1, 1, 1.7, GREY, { base: true });
   }
   // Wheels: the front pair is turned in the shader.
   for (const x of [-9.3, 9.3]) for (const s of [-1, 1]) wheel(g, x, 2.7, s * 7.1, 2.7, 2.9, x > 0 ? M.WHEEL : M.MATTE);
