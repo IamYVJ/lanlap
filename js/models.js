@@ -333,6 +333,41 @@ export function windows(g, w, h, d, wall, rnd, lit = 0.45) {
   for (let y = 7; y < h - 6; y += 9) for (let x = -w / 2 + 6; x < w / 2 - 3; x += 8) { const on = rnd() < lit; g.box(x, y, -d / 2, 4.4, 5, 0.6, on ? warm : dark, { m: on ? M.GLOW : M.GLASS }); }
 }
 
+// The inside of a car from the driver's eyes, which are at 0, 0, 0: the bonnet
+// in the driver's colour, the dashboard, and the wheel with two gloved hands.
+export const HUB = [4.3, -3, 0];
+export function cockpit() {
+  const g = new Geo(6000), dark = rgb('#1d1f25');
+  // Bonnet: x, half width, height in the middle, height at the edge.
+  const hood = [[6.2, 9.4, -4.0, -4.7], [9, 9.2, -4.15, -4.8], [13, 8.7, -4.75, -5.45], [17, 7.9, -5.65, -6.5], [20, 6.8, -6.6, -7.7], [21.6, 5.6, -7.5, -8.8]];
+  g.loft(hood.map(([x, w, m, e]) => {
+    const half = [[w, e - 2.4], [w, e], [w * 0.86, e + (m - e) * 0.55], [w * 0.5, m - 0.02], [w * 0.15, m]];
+    return [...half.map(([z, y]) => [x, y, z]), ...half.reverse().map(([z, y]) => [x, y, -z])];
+  }), (i, j) => (j === 4 ? [INK, M.TRIM] : [INK, M.PAINT]), false);
+  for (const s of [-1, 1]) { // wings over the front wheels
+    const arch = [[7, -0.6], [9, 0.35], [11.5, 0.85], [14, 0.8], [16.5, 0.2], [18.6, -1]], w = 1.7;
+    g.loft(arch.map(([x, y]) => {
+      const b = -4.7 - (x - 7) * 0.13, half = [[w, b - 1.2], [w, b + y], [w * 0.7, b + y + 0.38], [w * 0.25, b + y + 0.5]];
+      return [...half.map(([z, yy]) => [x, yy, s * 8 + z]), ...half.reverse().map(([z, yy]) => [x, yy, s * 8 - z])];
+    }), INK, M.PAINT, false);
+  }
+  // Dashboard, wide enough for the widest screen, with a hood over the dials.
+  const dash = [[7, -4.3], [5.7, -3.62], [5, -3.7], [4.6, -4.6], [4.6, -8]];
+  for (let k = 0; k + 1 < dash.length; k++) { const [x, y] = dash[k], [X, Y] = dash[k + 1]; g.quad([x, y, 20], [x, y, -20], [X, Y, -20], [X, Y, 20], k ? rgb('#262930') : dark); }
+  g.loft([[-2.1, 0], [-1.6, 0.34], [-0.6, 0.5], [0.6, 0.5], [1.6, 0.34], [2.1, 0]].map(([z, y]) => [[6.4, -3.9, z], [6.1, -3.62 + y, z], [5.1, -3.62 + y, z], [4.9, -3.95, z]]), dark, 0);
+  // The wheel turns in the shader. It leans back a little.
+  const R = 1.42, N = 32, K = 8, lean = 0.32, [hx, hy] = HUB;
+  const P = (a, r, x) => { const y = Math.cos(a) * r, z = Math.sin(a) * r; return [hx + x + y * lean, hy + y, z]; };
+  const rings = Array.from({ length: N + 1 }, (_, i) => Array.from({ length: K }, (_, k) => { const b = -(k / K) * 6.283; return P(i / N * 6.283, R + Math.cos(b) * 0.13, Math.sin(b) * 0.13); }));
+  g.loft(rings, (i) => (i < 1 || i > N - 2 ? [rgb('#ffffff'), M.WHEEL] : [rgb('#121317'), M.WHEEL]), M.WHEEL, false);
+  for (const a of [1.75, -1.75, 3.1416]) { const d = 0.14; g.quad(P(a - d * 3, 0.2, 0), P(a + d * 3, 0.2, 0), P(a + d, R, 0), P(a - d, R, 0), rgb('#3a3d46'), M.WHEEL); }
+  for (const s of [-1, 1]) for (const [k, r, x] of [[0, 0.32, -0.1], [-1, 0.27, 0.02], [1, 0.27, 0.02], [2, 0.22, 0.05]]) { // gloves at ten to two
+    const c = P(s * (0.86 + k * 0.13), R + 0.02, x);
+    g.blob(...c, r, rgb(k ? '#e6e8ec' : '#f5f6f8'), { m: M.WHEEL, lump: 0 });
+  }
+  return g;
+}
+
 export function balloon(g, r, a, b) {
   const N = 12, K = 9;
   const p = (i, k) => { const t = i / K * Math.PI, q = (k / N) * 6.283, s = Math.sin(t) * (t > 1.8 ? 1 - (t - 1.8) * 0.12 : 1); return [Math.cos(q) * s * r, -Math.cos(t) * -r * (t > 1.8 ? 1.12 : 1), Math.sin(q) * s * r]; };
