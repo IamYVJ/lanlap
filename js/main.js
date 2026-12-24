@@ -33,23 +33,15 @@ function landing() {
   const tvBtn = h('button', { class: 'btn ' + (touch ? 'ghost' : 'solid'), onclick: () => go('tv') }, 'Open on this screen');
 
   mount(h('section', { class: 'landing' },
-    h('header', {}, wordmark(), h('span', { class: 'label' }, 'Couch racing · up to 8')),
-    h('div', { class: 'hero' },
-      h('h1', {}, 'Race on the big screen.', h('br'), h('em', {}, 'Steer with your phone.')),
-      h('p', { class: 'lede' }, 'Open LanLap on a TV or laptop. Everyone scans the code and their phone becomes the wheel. No app, no account.'),
-    ),
-    h('div', { class: 'choices' + (touch ? ' touch' : '') },
-      h('div', { class: 'choice' },
-        h('span', { class: 'label' }, '01 — The screen'),
-        h('p', {}, 'Host the race on the device everyone can see.'),
-        tvBtn),
-      h('div', { class: 'choice' },
-        h('span', { class: 'label' }, '02 — The wheel'),
-        h('p', {}, 'Got a code from the screen? Enter it here.'),
-        h('div', { class: 'row' }, code, joinBtn)),
-    ),
-    h('footer', {}, h('span', {}, 'Peer to peer over your network'), h('a', { href: 'https://github.com/IamYVJ/lanlap' }, 'Source')),
-  ));
+    h('div', { class: 'panel' },
+      wordmark(),
+      h('h1', {}, 'Race on the big screen. Steer with your phone.'),
+      h('p', { class: 'lede' }, 'Open LanLap on a TV or laptop. Up to eight people scan the code and their phones become the wheels. No app, no account.'),
+      h('div', { class: 'choices' + (touch ? ' touch' : '') },
+        h('div', { class: 'choice' }, h('p', {}, 'Is this the screen everyone can see?'), tvBtn),
+        h('div', { class: 'choice' }, h('p', {}, 'Got a code from the screen?'), h('div', { class: 'row' }, code, joinBtn))),
+      h('footer', {}, h('span', {}, 'Peer to peer over your network'), h('a', { href: 'https://github.com/IamYVJ/lanlap' }, 'Source')))));
+  import('./hero.js').then((m) => m.startHero()).catch(() => { /* the page works without it */ });
 }
 
 route();
