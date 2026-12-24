@@ -44,6 +44,14 @@ export function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+// Dark or white, whichever reads better on a driver's colour.
+export function onColor(hex) {
+  const [r, g, b] = rgb(hex).map((v) => (v / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#14161b' : '#ffffff';
+}
+
 export function wordmark(cls = '') {
   return h('div', { class: 'wordmark ' + cls }, 'Lan', h('em', {}, 'Lap'));
 }
