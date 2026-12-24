@@ -8,8 +8,20 @@ Couch racing for up to eight. The race runs on a TV or laptop; every player's ph
 
 1. Open LanLap on the big screen and choose **Open on this screen**.
 2. Everyone scans the QR code (or opens the site and types the four-letter code) and enters a name.
-3. Pick a circuit and the number of laps, add bots if you like, then start. The first phone to join is the lead and can start the race from their phone too.
+3. Pick a circuit, the number of laps and the view, add bots if you like, then start. The first phone to join is the lead and can start the race from their phone too.
 4. First across the line after the last lap wins. The race closes when everyone is home, or 20 seconds after the winner. Cars whose phone has gone don't hold it up.
+
+### The two views
+
+**From above** shows the whole circuit to everyone. **First person** cuts the screen into a rectangle for every player and shows each the race from their own driver's seat. Choose under the circuit in the lobby, or press V at any time, even mid-race. The choice is remembered.
+
+In first person:
+
+- Bots get no rectangle, but they race and can be seen. A race with nobody but bots is shown from above.
+- On a wide screen, 3, 5, 7 or 8 players leave a rectangle to spare, and the view from above goes there.
+- Arrows at the top warn of the next corner: one to three of them, yellow when you need to slow down.
+- Someone who joins mid-race gets a rectangle at once. A phone that drops keeps its rectangle for 15 seconds, and gets it back if it returns.
+- It needs 3D graphics, and asks more of them than the view from above. A screen that can't keep up draws fewer pixels, and in the end goes back to the view from above.
 
 ### On the phone
 
@@ -30,6 +42,7 @@ Phones buzz on bumps, laps and the finish (Android). Both the phones and the big
 | Esc | Back to the lobby |
 | B | Add a bot |
 | [ and ] | Previous and next circuit |
+| V | From above, or first person |
 | M | Sound on or off |
 | K | Add a keyboard driver (arrows or WASD), handy for trying it alone |
 
@@ -49,6 +62,8 @@ Leaving the road slows you right down.
 ## How it is drawn
 
 The race is a small 3D world made entirely in code: no image or model files. The camera stays still, so `js/view.js` draws the landscape once, over a second or so, averaging many passes lit from different points of the sun and sky. That gives soft shadows cheaply. After that, each frame is one picture, the cars, and some dust. If frames come slowly it draws fewer pixels.
+
+In first person every camera moves, so `js/seats.js` draws the landscape afresh for each driver. The soft light on the ground is worked out once, seen from above, and squares of the landscape that a driver can't see are skipped. `trackside()` in `js/scenery.js` adds what only a driver sees: grass, corner boards, flags, the backs of buildings.
 
 A browser with no usable 3D graphics gets the same race in a plain view from above (`js/flat.js`). Add `&gfx=flat` or `&gfx=3d` to the address to insist on one of them.
 
@@ -70,6 +85,8 @@ For development, add `?net=local` to the address to use same-browser tabs instea
 | `js/hero.js` | The race behind the landing page |
 | `js/host.js` | TV: room, lobby, race loop, names and results |
 | `js/view.js` | Draws the circuit and cars in 3D (WebGL2) |
+| `js/seats.js` | Draws the race from inside the cars |
+| `js/tiles.js` | Cuts up the screen for first person, and what is written on each rectangle |
 | `js/flat.js` | The plain view, for browsers without 3D |
 | `js/scenery.js` | Builds each circuit's landscape |
 | `js/models.js` | Shapes: the car, trees, stands, buildings |
