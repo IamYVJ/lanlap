@@ -1,7 +1,7 @@
 // scenery.js: turns a circuit into a landscape: road, kerbs, barriers, stands
 // and one of four settings. Everything is placed clear of where cars can go.
 
-import { ROAD } from './tracks.js';
+import { ROAD, bends } from './tracks.js';
 import { rgb, lin, random } from './gl.js';
 import * as mk from './models.js';
 import { Geo, M, shade } from './models.js';
@@ -155,12 +155,6 @@ function water(g, T, lake, bank) {
     ring(0, 0.72, deep, deep, M.WATER, 0.8); ring(0.72, 0.95, deep, pale, M.WATER, 0.8); ring(0.95, 1, pale, [235, 248, 250], M.WATER, 0.8);
     ring(1, 1.03, wet, sand, 0, 0.8); ring(1.03, 1.09, sand, sand, 0, 0.8);
   }
-}
-
-// How far round the corner each stretch is turning, smoothed. Right is positive.
-function bends(t) {
-  const raw = Array.from({ length: t.n }, (_, i) => { const j = (i + 8) % t.n, k = (i + t.n - 8) % t.n; return Math.atan2(t.tx[k] * t.ty[j] - t.ty[k] * t.tx[j], t.tx[k] * t.tx[j] + t.ty[k] * t.ty[j]) / (16 * t.step); });
-  return raw.map((_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += raw[(i + k + t.n) % t.n]; return s / 13; });
 }
 
 function road(g, t, T, dist) {

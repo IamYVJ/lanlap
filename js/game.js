@@ -16,7 +16,7 @@ export const DT = 1 / 120;
 export function makeCar(id, name, color, bot = false) {
   return {
     id, name, color, bot,
-    x: 0, y: 0, a: 0, vx: 0, vy: 0,
+    x: 0, y: 0, a: 0, vx: 0, vy: 0, spin: 0,
     steer: 0, gas: 0, brake: 0,
     // The grid is behind the line, so a car starts in the second half of lap -1.
     idx: 0, lap: -1, maxLap: 0, passedHalf: true,
@@ -50,7 +50,7 @@ export class Race {
       c.x = t.xs[i] + nx * side * 18;
       c.y = t.ys[i] + ny * side * 18;
       c.a = Math.atan2(t.ty[i], t.tx[i]);
-      c.vx = c.vy = 0;
+      c.vx = c.vy = c.spin = 0;
       c.idx = i; c.lap = -1; c.maxLap = 0; c.passedHalf = true;
       c.lapStart = 0; c.lastLap = 0; c.best = 0;
       c.finished = false; c.finishTime = 0; c.place = 0;
@@ -114,7 +114,8 @@ export class Race {
     // Steering scales up with speed, then eases off a little at the top end.
     const sp = Math.abs(fwd);
     const authority = Math.min(1, sp / 120) * (1 - 0.35 * Math.min(1, sp / P.vmax));
-    c.a += steer * P.turn * authority * dt * Math.sign(fwd || 1);
+    c.spin = steer * P.turn * authority * Math.sign(fwd || 1);
+    c.a += c.spin * dt;
     // Tyres bleed off sideways slip.
     lat *= Math.exp(-(c.offroad ? P.gripGrass : P.grip) * dt);
     const nfx = Math.cos(c.a), nfy = Math.sin(c.a);

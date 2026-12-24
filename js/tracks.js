@@ -103,6 +103,31 @@ function wall(xs, ys, tx, ty, step, side) {
 
 export const TRACKS = DEFS.map(build);
 
+// How far round the corner each stretch is turning, in radians a unit,
+// smoothed. Right is positive.
+export function bends(t) {
+  const raw = Array.from({ length: t.n }, (_, i) => { const j = (i + 8) % t.n, k = (i + t.n - 8) % t.n; return Math.atan2(t.tx[k] * t.ty[j] - t.ty[k] * t.tx[j], t.tx[k] * t.tx[j] + t.ty[k] * t.ty[j]) / (16 * t.step); });
+  return raw.map((_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += raw[(i + k + t.n) % t.n]; return s / 13; });
+}
+
+// The corners a driver should be told about: where each starts and ends, which
+// way it goes (1 is right) and how hard it is, from 1 (flat out) to 3 (slow down).
+export function corners(t) {
+  if (t.corners) return t.corners;
+  const b = bends(t), out = [], on = (i) => Math.abs(b[i % t.n]) > 0.0016;
+  let from = 0;
+  while (on(from) && Math.sign(b[from]) === Math.sign(b[(from + 1) % t.n])) from++; // not in the middle of one
+  for (let k = 0; k < t.n; k++) {
+    const i = from + k, side = Math.sign(b[i % t.n]);
+    if (!on(i)) continue;
+    let e = i, sum = 0, most = 0;
+    while (e - from < t.n && on(e) && Math.sign(b[e % t.n]) === side) { sum += Math.abs(b[e % t.n]) * t.step; most = Math.max(most, Math.abs(b[e % t.n])); e++; }
+    if (sum > 0.45) out.push({ from: i % t.n, len: e - i, side, turn: sum, level: most < 0.0042 ? 1 : most < 0.0062 ? 2 : 3 });
+    k = e - from - 1;
+  }
+  return t.corners = out;
+}
+
 // Nearest sample to (x, y), searching a window around a hint index so a car
 // that cuts across the infield cannot leap ahead in the lap.
 export function nearest(track, x, y, hint, span = 40) {
