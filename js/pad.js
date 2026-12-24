@@ -1,6 +1,6 @@
 // pad.js: the phone. A steering zone on the left, pedals on the right.
 
-import { h, mount, wordmark, store, uid, cleanName, ordinal } from './ui.js';
+import { h, mount, wordmark, store, uid, cleanName, ordinal, onColor, rgb } from './ui.js';
 import * as net from './net.js';
 import { fmtTime } from './game.js';
 
@@ -50,8 +50,8 @@ function form(err = '') {
   mount(h('section', { class: 'pad-form' },
     h('header', {}, wordmark()),
     h('div', { class: 'fields' },
-      h('label', { class: 'label' }, 'Room code'), code,
-      h('label', { class: 'label' }, 'Name'), name,
+      h('label', {}, 'Room code'), code,
+      h('label', {}, 'Name'), name,
       err ? h('p', { class: 'err' }, err) : null,
       h('button', { class: 'btn solid wide', onclick: submit }, 'Take the wheel')),
     h('p', { class: 'hint' }, 'The code is on the big screen.'),
@@ -135,12 +135,12 @@ function buildPad() {
   el.knob = h('div', { class: 'knob' });
   el.steer = h('div', { class: 'zone steer' },
     h('div', { class: 'rail' }, h('i'), el.knob),
-    h('span', { class: 'label zl' }, 'Steer'),
+    h('span', { class: 'zl' }, 'Steer'),
     el.tiltBtn = h('button', { class: 'chip tilt', onclick: () => setTilt(!P.tilt) }, 'Tilt off'));
   el.gas = h('div', { class: 'zone gas' }, h('span', { class: 'pedal' }, 'Go'));
   el.brake = h('div', { class: 'zone brake' }, h('span', { class: 'pedal' }, 'Brake'));
   el.place = h('div', { class: 'place' });
-  el.lap = h('div', { class: 'lap label' });
+  el.lap = h('div', { class: 'lap' });
   el.me = h('div', { class: 'me' });
   el.overlay = h('div', { class: 'overlay' });
   el.root = h('section', { class: 'pad' },
@@ -166,9 +166,11 @@ function status() {
   if (!el.root?.isConnected) buildPad();
   // Don't rebuild the lobby card under a thumb that's on the slider; catch up on release.
   if (sensHeld && s.ph === 'lobby' && el.root.dataset.ph === 'lobby') { sensStale = true; return; }
-  document.documentElement.style.setProperty('--me', s.color || '#151515');
-  el.me.replaceChildren(h('span', { class: 'swatch' }), h('span', {}, P.name));
-  el.place.innerHTML = s.place ? `<em>P${s.place}</em><span>/${s.n}</span>` : '';
+  const me = s.color || '#14161b', on = onColor(me), root = document.documentElement.style;
+  root.setProperty('--me', me); root.setProperty('--me-rgb', rgb(me).join());
+  root.setProperty('--on', on); root.setProperty('--on-rgb', rgb(on).join());
+  el.me.textContent = P.name;
+  el.place.innerHTML = s.place ? `P${s.place}<span>/${s.n}</span>` : '';
   el.lap.textContent = s.lap ? `Lap ${s.lap}/${s.laps}` : '';
   el.root.dataset.ph = s.ph;
 
@@ -186,14 +188,14 @@ function status() {
   else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', P.retry > 3 ? 'No answer yet. Is LanLap still open on the screen?' : 'Hold tight, your car is waiting.');
   else if (s.ph === 'lobby') {
     ov = h('div', { class: 'card' },
-      h('span', { class: 'label' }, `${s.track} · ${s.laps} ${s.laps === 1 ? 'lap' : 'laps'} · ${s.n} in`),
-      h('h2', {}, h('em', {}, P.name), h('br'), 'you’re on the grid.'),
+      h('span', { class: 'meta' }, `${s.track}, ${s.laps} ${s.laps === 1 ? 'lap' : 'laps'}, ${s.n} in`),
+      h('h2', {}, P.name, ', you’re on the grid.'),
       s.lead
         ? h('button', { class: 'btn solid wide', onclick: () => send({ t: 'go' }) }, 'Start the race')
         : h('p', { class: 'hint' }, 'Waiting for the lead driver to start.'),
       h('div', { class: 'opts' },
-        h('div', { class: 'pick' }, h('span', { class: 'label' }, 'Steer with'),
-          h('div', { class: 'seg words' },
+        h('div', { class: 'pick' }, h('span', {}, 'Steer with'),
+          h('div', { class: 'seg' },
             h('button', { class: P.tilt ? '' : 'on', onclick: () => setTilt(false) }, 'Thumb'),
             h('button', { class: P.tilt ? 'on' : '', onclick: () => setTilt(true) }, 'Tilt'))),
         P.tilt ? sensRow() : null),
@@ -203,7 +205,7 @@ function status() {
   } else if (s.ph === 'countdown') ov = h('div', { class: 'count' }, String(s.cd || ''));
   else if (s.ph === 'done' || (s.ph === 'racing' && s.fin)) {
     ov = h('div', { class: 'card' },
-      h('span', { class: 'label' }, s.fin ? `Finished · ${fmtTime(s.time)}` : 'Race over'),
+      h('span', { class: 'meta' }, s.fin ? `Finished in ${fmtTime(s.time)}` : 'Race over'),
       h('div', { class: 'bigplace' }, s.fin ? ordinal(s.place) : 'DNF'),
       s.best ? h('p', { class: 'hint' }, `Best lap ${fmtTime(s.best)}`) : null,
       s.ph === 'done'
@@ -229,9 +231,9 @@ function sensRow() {
       oninput: (e) => { P.sens = clampSens(e.target.value); store.set('tiltSens', P.sens); sensLabel(); },
       onpointerdown: () => { sensHeld = true; },
     });
-    el.sensVal = h('span', { class: 'label sens-val' });
+    el.sensVal = h('span', {});
     el.sens = h('div', { class: 'sens' },
-      h('div', { class: 'sens-head' }, h('span', { class: 'label' }, 'Sensitivity'), el.sensVal),
+      h('div', { class: 'sens-head' }, h('span', {}, 'Sensitivity'), el.sensVal),
       el.sensInput,
       h('div', { class: 'sens-live', 'aria-hidden': 'true' }, el.sensDot));
     const release = () => { if (!sensHeld) return; sensHeld = false; if (sensStale) { sensStale = false; status(); } };
@@ -245,7 +247,7 @@ function sensRow() {
 let sensHeld = false, sensStale = false;
 
 function sensLabel() {
-  el.sensVal.textContent = `${Math.round(tiltFull() * 180 / Math.PI)}° lean · full lock`;
+  el.sensVal.textContent = `${Math.round(tiltFull() * 180 / Math.PI)}° lean for full lock`;
 }
 
 function msg(title, sub) {
