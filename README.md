@@ -37,7 +37,20 @@ Sound plays on the big screen only. Browsers keep a page silent until someone cl
 
 ## Circuits
 
-Baseline, Kerning, Ligature and Ascender, from a gentle oval to a hairpin-heavy lap. Leaving the road slows you right down.
+| Circuit | Setting |
+|---|---|
+| Baseline | A lakeside park and a gentle oval |
+| Kerning | A red desert with two tight chicanes |
+| Ligature | A city at dusk, folded back on itself |
+| Ascender | A winter forest |
+
+Leaving the road slows you right down.
+
+## How it is drawn
+
+The race is a small 3D world made entirely in code: no image or model files. The camera stays still, so `js/view.js` draws the landscape once, over a second or so, averaging many passes lit from different points of the sun and sky. That gives soft shadows cheaply. After that, each frame is one picture, the cars, and some dust. If frames come slowly it draws fewer pixels.
+
+A browser with no usable 3D graphics gets the same race in a plain view from above (`js/flat.js`). Add `&gfx=flat` or `&gfx=3d` to the address to insist on one of them.
 
 ## How it connects
 
@@ -54,7 +67,13 @@ For development, add `?net=local` to the address to use same-browser tabs instea
 | `index.html` | Shell, fonts, PeerJS and the import map that versions the modules |
 | `css/style.css` | All styles |
 | `js/main.js` | Landing page and routing (`?tv`, `?join=CODE`) |
-| `js/host.js` | TV: room, lobby, race loop and rendering |
+| `js/hero.js` | The race behind the landing page |
+| `js/host.js` | TV: room, lobby, race loop, names and results |
+| `js/view.js` | Draws the circuit and cars in 3D (WebGL2) |
+| `js/flat.js` | The plain view, for browsers without 3D |
+| `js/scenery.js` | Builds each circuit's landscape |
+| `js/models.js` | Shapes: the car, trees, stands, buildings |
+| `js/gl.js` | Small WebGL and maths helpers |
 | `js/pad.js` | Phone controller |
 | `js/game.js` | Car physics, laps, standings and bots |
 | `js/sound.js` | Sound for the big screen, made in code |

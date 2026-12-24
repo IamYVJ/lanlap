@@ -7,7 +7,7 @@ import { CAR, DT } from './game.js';
 import { onColor } from './ui.js';
 
 export class Flat {
-  constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.last = new Map(); }
+  constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); canvas.dataset.view = 'flat'; }
 
   look(shot) {
     this.shot = shot;
