@@ -1,7 +1,7 @@
 // scenery.js: turns a circuit into a landscape: road, kerbs, barriers, stands
 // and one of four settings. Everything is placed clear of where cars can go.
 
-import { ROAD, bends } from './tracks.js';
+import { ROAD, bends, corners } from './tracks.js';
 import { rgb, lin, random } from './gl.js';
 import * as mk from './models.js';
 import { Geo, M, shade } from './models.js';
@@ -102,6 +102,7 @@ export function build(track) {
   };
 
   ground(g, height);
+  const land = g.n;
   if (lake) water(g, T, lake, bank);
   road(g, t, T, dist);
   barriers(g, t, T, dist, height);
@@ -117,12 +118,90 @@ export function build(track) {
   const claim = (x, z, r) => used.push({ x, z, r });
   if (lake) for (let a = -1; a <= 1; a++) claim(lake.x + a * lake.r * 0.7, lake.z, lake.r * 1.15);
 
-  gantry(g, t, T);
-  buildings(g, t, T, { rnd, clear, free, claim, dist, inside, height });
-  const lamps = T.lamps ? lampPosts(g, t, dist) : [];
+  const towers = [];
+  buildings(g, t, T, { rnd, clear, free, claim, dist, inside, height, towers });
   plants(g, T, { rnd, noise, clear, free, claim, dist, height, pond, inside });
+  // What stands over the road comes last, because trackside() has its own.
+  const over = g.n;
+  gantry(g, t, T, ROAD + 34);
+  const lamps = T.lamps ? lampPosts(g, t, dist) : [];
 
-  return { geo: g, theme: T, field, lamps, lights: startLights(t) };
+  return { geo: g, theme: T, field, lamps, lights: startLights(t), land, over, near: () => trackside(t, T, { dist, height, pond, towers, free, seed }) };
+}
+
+// ---------------------------------------------------------- from the ground ---
+
+// What only a driver sees: grass, markings, corner boards and flags, and the
+// backs of buildings that never face the high camera. Nothing stands where a
+// car can go, so nothing can hit the windscreen.
+function trackside(t, T, { dist, height, pond, towers, free, seed }) {
+  const g = new Geo(120000), rnd = random(seed + 1), ink = rgb('#17181d'), white = rgb('#f6f7f8'), kerbs = T.kerb.map(rgb);
+  const at = (i, o, y = 0) => { i = ((i % t.n) + t.n) % t.n; return [t.xs[i] - t.ty[i] * o, y, t.ys[i] + t.tx[i] * o]; };
+  gantry(g, t, T, WALL * 2 + 8);
+
+  // Dashes down the middle, to feel the speed by.
+  const gap = Math.round(40 / t.step), long = Math.max(2, Math.round(14 / t.step));
+  for (let i = gap; i < t.n - long; i += gap) for (let k = 0; k < long; k++) g.quad(at(i + k, -0.9, 0.44), at(i + k, 0.9, 0.44), at(i + k + 1, 0.9, 0.44), at(i + k + 1, -0.9, 0.44), rgb('#c9ccd4'));
+
+  // Boards round the outside of every corner, pointing the way it goes.
+  for (const c of corners(t)) {
+    const side = -c.side, every = Math.max(4, Math.round(46 / t.step));
+    for (let k = Math.round(c.len * 0.12); k <= c.len * 0.82; k += every) {
+      const i = c.from + k, p = at(i, side * (WALL + 5));
+      if (dist(p[0], p[2]) < WALL + 2) continue;
+      const j = i % t.n; // face back down the road, a little more than square on
+      g.at(p[0], 0, p[2], Math.atan2(t.ty[j], t.tx[j]) - side * 0.5);
+      for (const z of [-11, 11]) g.box(1.4, 0, z, 1, 13, 1, ink);
+      g.box(0, 10, 0, 1.2, 15, 31, rgb('#6d727c'), { base: true });
+      g.quad([-0.7, 10.3, -15.2], [-0.7, 10.3, 15.2], [-0.7, 24.7, 15.2], [-0.7, 24.7, -15.2], c.level > 1 ? rgb('#ffd21f') : white);
+      const s = c.side, col = c.level > 1 ? ink : kerbs[0], X = -0.85;
+      for (const z0 of c.level === 3 ? [-9, 0, 9] : [-5, 5]) {
+        const v = (z, y) => [X, y, z0 + z * s];
+        for (const [y0, y1] of [[12, 17.5], [23, 17.5]]) { const q = [v(-4, y0), v(0, y0), v(4, y1), v(0, y1)]; g.quad(...q, col); }
+      }
+      g.reset();
+    }
+  }
+
+  // Flags in runs along the barrier, or posts of light after dark.
+  for (const s of [-1, 1]) for (let i = 0; i < t.n; i += Math.round(62 / t.step)) {
+    const p = at(i, s * (WALL + 6));
+    if (dist(p[0], p[2]) < WALL + 3 || !free(p[0], p[2], 5)) continue;
+    g.at(p[0], height(p[0], p[2]) - 1, p[2], Math.atan2(t.ty[i], t.tx[i]) + 0.3);
+    if (T.lamps) { g.box(0, 0, 0, 1.6, 24, 1.6, ink); g.box(0, 24, 0, 2, 9, 2, i % 2 ? kerbs[0] : rgb('#58c8ff'), { m: M.GLOW }); continue; }
+    g.cone(0, 0, 0, 0.6, 0.35, 34, rgb('#d5d9de'), { sides: 5 });
+    const c = (i / 3 | 0) % 2 ? kerbs[0] : white;
+    for (let k = 0; k < 5; k++) { const w = (n) => 8.5 * Math.sin(0.5 + n * 0.5), z = (n) => Math.sin(n * 1.3) * 1.1; g.quad([0, 10 + k * 4.6, z(k)], [w(k), 10 + k * 4.6, z(k) + 0.6], [w(k + 1), 14.6 + k * 4.6, z(k + 1) + 0.6], [0, 14.6 + k * 4.6, z(k + 1)], k % 2 ? shade(c, 0.94) : c); }
+  }
+  g.reset();
+
+  // Lamps lean over the road from behind the barrier.
+  if (T.lamps) for (let k = 0; k < 34; k++) {
+    const i = Math.round(k * t.n / 34), side = k % 2 ? 1 : -1, p = at(i, side * (WALL + 4));
+    if (dist(p[0], p[2]) < WALL + 1) continue;
+    g.at(p[0], 0, p[2], Math.atan2(t.tx[i] * -side, -t.ty[i] * -side));
+    g.cone(0, 0, 0, 2.2, 1.4, 66, ink, { sides: 7 });
+    g.box(30, 64, 0, 62, 1.6, 2, ink, { base: true });
+    g.box(56, 62.4, 0, 16, 1.6, 5, rgb('#ffe9bd'), { m: M.GLOW, base: true });
+    g.reset();
+  }
+
+  for (const w of towers) { g.at(w.x, w.y, w.z, w.turn); mk.windows(g, w.w, w.h, w.d, w.wall, rnd); }
+  g.reset();
+
+  // Tufts of grass, scrub or snow.
+  const tint = { park: ['#4f8a35', '#6aa443', '#87b552'], desert: ['#b98a4e', '#8f9a55', '#cfa466'], city: ['#417a5c', '#4d8a68', '#356a52'], alpine: ['#b7c9de', '#8fa58f', '#dfe9f6'] }[T.trees].map(rgb);
+  for (let k = 0; k < 5200; k++) {
+    const i = Math.floor(rnd() * t.n), s = rnd() < 0.5 ? -1 : 1, o = HALF + 13 + rnd() * rnd() * 150, p = at(i, s * o);
+    const d = dist(p[0], p[2]);
+    if (d < HALF + 12 || Math.abs(d - WALL) < 5 || pond(p[0], p[2]) < 1.15) continue;
+    const h = 1.5 + rnd() * 2.2 + (d > WALL ? 2 : 0), y = height(p[0], p[2]), col = tint[Math.floor(rnd() * 3)];
+    for (let b = 0; b < 3; b++) {
+      const a = rnd() * 6.28, c = Math.cos(a), z = Math.sin(a), x0 = p[0] + (rnd() - 0.5) * 3, z0 = p[2] + (rnd() - 0.5) * 3;
+      g.tri([x0 - c * 0.8, y - 0.2, z0 - z * 0.8], [x0 + c * 0.8, y - 0.2, z0 + z * 0.8], [x0 + z * 1.2, y + h, z0 + c * 1.2], col, 0, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
+    }
+  }
+  return g;
 }
 
 function ground(g, height) {
@@ -217,8 +296,8 @@ function barriers(g, t, T, dist, height) {
 }
 
 const GANTRY = 46;
-function gantry(g, t, T) {
-  const a = Math.atan2(t.ty[0], t.tx[0]), ink = rgb('#1b1d23'), w = ROAD + 34;
+function gantry(g, t, T, w) {
+  const a = Math.atan2(t.ty[0], t.tx[0]), ink = rgb('#1b1d23');
   g.at(t.xs[0] + t.tx[0] * 14, 0, t.ys[0] + t.ty[0] * 14, a);
   for (const s of [-1, 1]) { g.box(0, 0, s * w / 2, 5, GANTRY, 5, rgb('#f4f5f7')); g.box(0, 0, s * w / 2, 9, 4, 9, ink); }
   g.box(0, GANTRY - 3, 0, 5, 11, w + 5, ink, { lid: rgb(T.kerb[0]), base: true });
@@ -230,7 +309,7 @@ function startLights(t) {
   return [-1, 0, 1].map((k) => { const x = 10.5, z = k * 19; return [t.xs[0] + t.tx[0] * x - t.ty[0] * z, GANTRY + 9, t.ys[0] + t.ty[0] * x + t.tx[0] * z]; });
 }
 
-function buildings(g, t, T, { rnd, clear, free, claim, dist, inside, height }) {
+function buildings(g, t, T, { rnd, clear, free, claim, dist, inside, height, towers }) {
   // Which side of the start straight is away from the camera? Stands go there.
   const far = t.tx[0] > 0 ? -1 : 1;
   const roofs = { park: '#e5322d', desert: '#1d8f8a', city: '#ff3d6e', alpine: '#1f5fe0' };
@@ -287,7 +366,11 @@ function buildings(g, t, T, { rnd, clear, free, claim, dist, inside, height }) {
     put(11, 28, 40, wide, () => mk.cabin(g, 36, 28, 17, rgb('#9a6a45'), rgb('#ffffff')));
   } else if (T.trees === 'city') {
     const walls = ['#5a628f', '#6d6a9c', '#475078', '#7a74a8', '#8a6f9a'].map(rgb);
-    const block = (h0, h1) => () => mk.tower(g, 34 + rnd() * 22, h0 + rnd() * (h1 - h0), 30 + rnd() * 16, mk.pick(walls, rnd), rnd);
+    const block = (h0, h1) => () => {
+      const w = 34 + rnd() * 22, h = h0 + rnd() * (h1 - h0), d = 30 + rnd() * 16, wall = mk.pick(walls, rnd);
+      towers.push({ x: g.x, y: g.y, z: g.z, turn: Math.atan2(g.s, g.c), w, h, d, wall });
+      mk.tower(g, w, h, d, wall, rnd);
+    };
     put(46, 32, 120, wide, block(60, 140));
     put(90, 30, 60, wide, block(24, 58));
     put(16, 26, 24, tight, block(14, 24));

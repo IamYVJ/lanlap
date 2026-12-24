@@ -12,6 +12,7 @@ const STRIDE = 20;
 export class Geo {
   constructor(room = 4096) {
     this.n = 0;
+    this.balls = []; // where each leafy ball starts, so that far ones can be drawn simpler
     this.grow(room);
     this.reset();
   }
@@ -78,6 +79,7 @@ export class Geo {
   // A lumpy ball: leaves, bushes and, with flat faces, rocks.
   blob(x, y, z, r, col, { m = 0, lump = 0.12, flat = false, squash = 1, rnd = Math.random } = {}) {
     const pts = BALL.pts.map((p) => { const k = r * (1 - lump + rnd() * lump * 2); return [x + p[0] * k, y + p[1] * k * squash, z + p[2] * k]; });
+    if (m === M.LEAF && !flat) this.balls.push(this.n);
     for (const [a, b, c] of BALL.faces) {
       if (flat) this.tri(pts[a], pts[b], pts[c], col, m);
       else this.tri(pts[a], pts[b], pts[c], col, m, BALL.pts[a], BALL.pts[b], BALL.pts[c]);
@@ -111,7 +113,8 @@ export class Geo {
   }
 }
 
-// A ball of 42 points and 80 faces.
+// A ball of 42 points and 80 faces. Every four faces in a row cut up one larger
+// one, whose corners are the first points of the first three; seats.js relies on it.
 const BALL = (() => {
   const g = (1 + Math.sqrt(5)) / 2;
   const pts = [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]].map(norm);
@@ -322,6 +325,12 @@ export function tower(g, w, h, d, wall, rnd, lit = 0.45) {
   }
   g.box(0, h, 0, w - 4, 1.2, d - 4, shade(wall, 0.8));
   g.box(w * 0.12, h, -d * 0.1, w * 0.36, 7, d * 0.36, shade(wall, 1.25));
+}
+
+// The windows on the far side of a tower, which only drivers see.
+export function windows(g, w, h, d, wall, rnd, lit = 0.45) {
+  const warm = rgb('#ffcf7a'), dark = shade(wall, 0.6);
+  for (let y = 7; y < h - 6; y += 9) for (let x = -w / 2 + 6; x < w / 2 - 3; x += 8) { const on = rnd() < lit; g.box(x, y, -d / 2, 4.4, 5, 0.6, on ? warm : dark, { m: on ? M.GLOW : M.GLASS }); }
 }
 
 export function balloon(g, r, a, b) {
