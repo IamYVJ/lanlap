@@ -2,11 +2,11 @@
 
 import { rgb } from './ui.js';
 
-export function program(gl, vs, fs) {
+export function program(gl, vs, fs, define = '') {
   const p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type);
-    gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp sampler2DShadow;\n' + src);
+    gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp sampler2DShadow;\n' + (define && `#define ${define}\n`) + src);
     gl.compileShader(s);
     gl.attachShader(p, s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));

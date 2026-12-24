@@ -13,12 +13,13 @@ import { Flat } from './flat.js';
 import { DT } from './game.js';
 import { onColor } from './ui.js';
 
-const PASSES = 48, BUDGET = 3, SHADOW = 2048, MAX_BITS = 700;
+export const SHADOW = 2048;
+const PASSES = 48, BUDGET = 3, MAX_BITS = 700;
 const FAR = 2700; // far off, so cars at the back aren't much smaller
 
 // ---------------------------------------------------------------- shaders ---
 
-const COMMON = `
+export const COMMON = `
 uniform float uTime, uExposure, uCloud;
 uniform sampler2D uNoise;
 vec3 tone(vec3 c) { // light to screen colour
@@ -33,7 +34,7 @@ float cloud(vec2 p) { // shadows of clouds drifting over
 }
 vec3 shaded(vec3 c, vec2 p) { return c * mix(vec3(.72, .86, 1.08), vec3(1.), cloud(p)); }`;
 
-const FIELD_AT = `texture(uField, (p - vec2(${FIELD.x}., ${FIELD.z}.) + ${FIELD.cell / 2}.) / vec2(${FIELD.w * FIELD.cell}., ${FIELD.h * FIELD.cell}.))`;
+export const FIELD_AT = `texture(uField, (p - vec2(${FIELD.x}., ${FIELD.z}.) + ${FIELD.cell / 2}.) / vec2(${FIELD.w * FIELD.cell}., ${FIELD.h * FIELD.cell}.))`;
 
 const SOLID_VS = `
 in vec3 aPos; in vec3 aNor; in vec4 aCol;
@@ -42,12 +43,12 @@ out vec3 vP, vN, vC; flat out int vM;
 invariant gl_Position;
 void main() { vP = aPos; vN = aNor; vC = pow(aCol.rgb, vec3(2.2)); vM = int(aCol.a * 255. + .5); gl_Position = uVP * vec4(aPos, 1.); }`;
 
-const DEPTH_VS = `
+export const DEPTH_VS = `
 in vec3 aPos;
 uniform mat4 uVP;
 invariant gl_Position;
 void main() { gl_Position = uVP * vec4(aPos, 1.); }`;
-const DEPTH_FS = 'void main() {}';
+export const DEPTH_FS = 'void main() {}';
 
 // The landscape, lit by one point of the sun and one of the sky.
 const SOLID_FS = `
@@ -129,7 +130,7 @@ void main() {
   gl_FragDepth = texture(uZ, vUV).r;
 }`;
 
-const CAR_VS = `
+export const CAR_VS = `
 in vec3 aPos; in vec3 aNor; in vec4 aCol;
 uniform mat4 uVP; uniform vec4 uAt; uniform vec4 uPose; uniform vec3 uSun; uniform float uFlat;
 out vec3 vP, vN, vC, vL; flat out int vM;
@@ -147,12 +148,15 @@ void main() {
   vC = pow(aCol.rgb, vec3(2.2));
   gl_Position = uVP * vec4(vP, 1.);
 }`;
-const CAR_FS = `
+export const CAR_FS = `
 in vec3 vP, vN, vC, vL; flat in int vM; out vec4 o;
 uniform vec3 uEye, uSun, uSunL, uAir, uHaze, uBounce, uPaint, uTrim;
 uniform vec4 uPose; uniform float uFlat, uFade;
 uniform mat4 uSunM; uniform sampler2DShadow uSunS; uniform sampler2D uLamp;
 ${COMMON}
+#ifdef SEAT
+uniform float uFar;
+#endif
 float seen(vec3 p) {
   vec3 q = (uSunM * vec4(p, 1.)).xyz * .5 + .5; float s = 0.;
   for (int i = 0; i < 4; i++) s += texture(uSunS, vec3(q.xy + (vec2(i & 1, i >> 1) - .5) / ${SHADOW / 2}., q.z - .0006));
@@ -172,19 +176,26 @@ void main() {
   if (shiny) col += mix(uHaze, uAir * 1.5, smoothstep(0., .8, r.y)) * (vM == 6 ? .14 + .8 * F : .025 + .7 * F) + (uSunL * sun + lamp * .4) * (pow(max(dot(r, uSun), 0.), 70.) * 1.4 + pow(max(dot(r, uSun), 0.), 9.) * .03);
   if (vM == 8) col = vC * (.5 + 5. * uPose.w);
   if (vM == 9) col = vC * 2.;
+#ifdef SEAT
+  col = mix(col, uHaze, 1. - exp(-pow(length(uEye - vP) / uFar, 1.6)));
+#endif
   o = vec4(shaded(tone(col * 1.2), vP.xz), 1.) * uFade;
 }`;
 
 // Tyre marks, straight onto the picture.
-const MARK_VS = `in vec3 aPos; in vec4 aCol; uniform mat4 uVP; out vec4 vC; void main() { vC = aCol; gl_Position = uVP * vec4(aPos, 1.); }`;
-const MARK_FS = 'in vec4 vC; out vec4 o; void main() { o = vC; }';
+export const MARK_VS = `in vec3 aPos; in vec4 aCol; uniform mat4 uVP; out vec4 vC; void main() { vC = aCol; gl_Position = uVP * vec4(aPos, 1.); }`;
+export const MARK_FS = 'in vec4 vC; out vec4 o; void main() { o = vC; }';
 
 // Smoke, dust, sparks, confetti and lamps. aNor holds size and
 // kind here. Each is brought forward a little, clear of the ground behind it.
-const BIT_VS = `in vec3 aPos; in vec4 aCol; in vec2 aNor; uniform mat4 uVP; uniform float uZoom; uniform vec3 uEye; out vec4 vC; flat out float vK;
+export const BIT_VS = `in vec3 aPos; in vec4 aCol; in vec2 aNor; uniform mat4 uVP; uniform float uZoom; uniform vec3 uEye; out vec4 vC; flat out float vK;
 void main() { vC = aCol; vK = aNor.y; gl_Position = uVP * vec4(aPos, 1.);
-  vec4 q = uVP * vec4(aPos + normalize(uEye - aPos) * aNor.x, 1.); gl_Position.z = q.z / q.w * gl_Position.w; gl_PointSize = clamp(aNor.x * uZoom / gl_Position.w, 1., 200.); }`;
-const BIT_FS = `in vec4 vC; flat in float vK; out vec4 o;
+  vec4 q = uVP * vec4(aPos + normalize(uEye - aPos) * aNor.x, 1.); gl_Position.z = q.z / q.w * gl_Position.w; gl_PointSize = clamp(aNor.x * uZoom / gl_Position.w, 1., 200.);
+#ifdef SEAT
+  gl_PointSize = clamp(aNor.x * uZoom / gl_Position.w * (aNor.y == 1. && aNor.x < 20. ? .22 : 1.), 1., 1000.); vC.a *= smoothstep(12., 50., gl_Position.w);
+#endif
+}`;
+export const BIT_FS = `in vec4 vC; flat in float vK; out vec4 o;
 void main() {
   vec2 q = gl_PointCoord * 2. - 1.; float d = dot(q, q);
   if (vK > 2.) { float a = vK, s = sin(a), c = cos(a); q = vec2(q.x * c - q.y * s, q.x * s + q.y * c); if (abs(q.x) > .66 || abs(q.y) > .4) discard; o = vec4(vC.rgb * vC.a, vC.a); }
@@ -237,6 +248,7 @@ export class View {
 
   setup() {
     const gl = this.gl;
+    this.age = (this.age || 0) + 1; // seats.js starts afresh when this changes
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no float targets');
     this.P = {
       solid: program(gl, SOLID_VS, SOLID_FS), depth: program(gl, DEPTH_VS, DEPTH_FS), resolve: program(gl, QUAD_VS, RESOLVE_FS),
@@ -269,7 +281,8 @@ export class View {
   }
 
   // Show a circuit. shot: { track, tilt (0 looks straight down), turn, dist,
-  // fit: the box in CSS pixels the circuit should fill, blur }.
+  // fit: the box in CSS pixels the circuit should fill, blur, most: how many
+  // pixels to draw at the very most }.
   look(shot) {
     this.shot = shot;
     const gl = this.gl;
@@ -314,7 +327,7 @@ export class View {
     const gl = this.gl, cv = this.canvas, { track: t, tilt, turn = 0, fit, dist = FAR } = this.shot;
     const cw = cv.clientWidth || 1, ch = cv.clientHeight || 1;
     // No sharper than about 2560 x 1440: a 4K TV has the pixels but not the graphics chip.
-    const dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.7e6 / (cw * ch))) * this.quality;
+    const dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt((this.shot.most || 3.7e6) / (cw * ch))) * this.quality;
     const w = Math.max(2, Math.round(cw * dpr)), h = Math.max(2, Math.round(ch * dpr));
     this.dpr = dpr;
     if (this.size !== w + 'x' + h) {
@@ -488,7 +501,7 @@ export class View {
     this.tick = now;
     if (gap > 500 || document.hidden) { this.slow = this.frames = 0; return; }
     this.slow = (this.slow || 0) + gap;
-    if (++this.frames < 120) return;
+    if (++this.frames < 120 && (this.slow < 2000 || this.frames < 12)) return;
     if (this.slow / this.frames > 25) {
       if (this.quality > 0.5) { this.quality = Math.max(0.5, this.quality * 0.7); this.look(this.shot); }
       else if (this.slow / this.frames > 42) this.hopeless = true;
@@ -500,27 +513,51 @@ export class View {
 
   // cars from game.js; alpha: how far into the next physics step we are;
   // lamps: how many start lights are on, and whether they are green.
-  draw(cars, alpha, dt, { lamps = 0, go = false } = {}) {
-    const gl = this.gl, cv = this.canvas;
+  draw(cars, alpha, dt, opts) {
     if (this.lost || !this.world) return;
-    if (!this.done) {
-      // As many passes as this machine can fit in without stuttering, and on a
-      // slow one, only as many as it manages in a few seconds.
-      const now = performance.now(), gap = this.pass ? Math.min(0.8, (now - this.before) / 1000) : 0;
-      this.before = now;
-      this.spent += gap;
-      this.each = Math.max(1, Math.min(6, this.each + (gap < 0.02 ? 1 : gap > 0.034 ? -1 : 0)));
-      for (let k = this.pass ? this.each : 2; k > 0 && !this.done; k--) {
-        this.done = this.pass >= PASSES - 1 || (this.pass > 3 && this.spent > BUDGET);
-        this.bake();
-      }
-      this.resolve();
-      if (this.pass > 4 && this.spent / this.pass > 0.35) this.hopeless = true; // see swapIfSlow()
-    } else this.pace();
+    this.develop();
+    this.paint(this.move(cars, alpha, dt, opts));
+  }
+
+  // Work on the picture of the landscape until it is finished.
+  develop() {
+    if (this.done) { this.pace(); return; }
+    // As many passes as this machine can fit in without stuttering, and on a
+    // slow one, only as many as it manages in a few seconds.
+    const now = performance.now(), gap = this.pass ? Math.min(0.8, (now - this.before) / 1000) : 0;
+    this.before = now;
+    this.spent += gap;
+    this.each = Math.max(1, Math.min(6, this.each + (gap < 0.02 ? 1 : gap > 0.034 ? -1 : 0)));
+    for (let k = this.pass ? this.each : 2; k > 0 && !this.done; k--) {
+      this.done = this.pass >= PASSES - 1 || (this.pass > 3 && this.spent > BUDGET);
+      this.bake();
+    }
+    this.resolve();
+    if (this.pass > 4 && this.spent / this.pass > 0.35) this.hopeless = true; // see swapIfSlow()
+  }
+
+  // Everything that changes from frame to frame, whoever is looking. Returns
+  // where the cars are now.
+  move(cars, alpha, dt, { lamps = 0, go = false } = {}) {
     this.time += dt;
     this.marks = 0;
-    const at = cars.map((c) => ({ c, x: c.x + c.vx * DT * alpha, z: c.y + c.vy * DT * alpha }));
+    const at = cars.map((c) => ({ c, x: c.x + c.vx * DT * alpha, z: c.y + c.vy * DT * alpha, a: c.a + c.spin * DT * alpha }));
     if (dt > 0) for (const p of at) this.trail(p.c, dt, p.x, p.z);
+    for (const { c } of at) { // lean out of corners, dive under braking
+      const s = c.look ||= { steer: 0, lean: 0, dive: 0, v: 0 }, v = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
+      if (dt <= 0) continue;
+      const k = 1 - Math.exp(-dt * 9);
+      s.lean += (-c.steer * v * 0.00026 - s.lean) * k; s.dive += (Math.max(-1, Math.min(1, (v - s.v) / dt / 700)) * 0.05 - s.dive) * k; s.v = v;
+      s.steer += (c.steer * 0.5 - s.steer) * (1 - Math.exp(-dt * 20));
+    }
+    this.moveBits(dt, lamps, go, at);
+    return at;
+  }
+
+  // The view from above. In a split screen, box is the part of the canvas it
+  // may use, in canvas pixels from the bottom left.
+  paint(at, box = null) {
+    const gl = this.gl, cv = this.canvas;
     if (this.marks) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fMark);
       gl.viewport(0, 0, cv.width, cv.height);
@@ -535,6 +572,7 @@ export class View {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, cv.width, cv.height);
+    if (box) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...box); }
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     let u = this.use(this.P.show, { uPic: this.pic, uZ: this.z, uNoise: this.noise });
@@ -542,22 +580,25 @@ export class View {
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthFunc(gl.LEQUAL);
     u = this.use(this.P.car, { uNoise: this.noise, uSunS: this.sunMap.t, uLamp: this.world.lamp });
     gl.uniformMatrix4fv(u.uVP, false, this.VP); gl.uniformMatrix4fv(u.uSunM, false, this.sunM); gl.uniform3fv(u.uSun, norm(this.world.theme.sun));
+    this.drawCars(u, at);
+    this.drawBits(this.P.bit, this.VP, this.zoom, this.eye);
+    if (box) gl.disable(gl.SCISSOR_TEST);
+  }
+
+  // Shadows, then cars, with a car program that is ready to go.
+  drawCars(u, at) {
+    const gl = this.gl;
+    gl.enable(gl.BLEND);
     gl.bindVertexArray(this.car.vao);
     gl.enable(gl.POLYGON_OFFSET_FILL);
-    const place = ({ c, x, z }) => {
-      gl.uniform4f(u.uAt, x, z, c.a, 0);
-      const s = c.look ||= { steer: 0, lean: 0, dive: 0, v: 0 }, ease = 1 - Math.exp(-dt * 12);
-      s.steer += (c.steer * 0.5 - s.steer) * ease;
-      gl.uniform4f(u.uPose, s.steer, s.lean, s.dive, c.brake > 0 ? 1 : 0);
+    const place = ({ c, x, z, a }) => {
+      gl.uniform4f(u.uAt, x, z, a, 0);
+      gl.uniform4f(u.uPose, c.look.steer, c.look.lean, c.look.dive, c.brake > 0 ? 1 : 0);
       gl.uniform1f(u.uFade, c.connected ? 1 : 0.4);
     };
-    for (const { c } of at) { // lean out of corners, dive under braking
-      const s = c.look ||= { steer: 0, lean: 0, dive: 0, v: 0 }, v = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
-      if (dt > 0) { const k = 1 - Math.exp(-dt * 9); s.lean += (-c.steer * v * 0.00026 - s.lean) * k; s.dive += (Math.max(-1, Math.min(1, (v - s.v) / dt / 700)) * 0.05 - s.dive) * k; s.v = v; }
-    }
     // Shadows: each car flattened onto the road. The stencil stops overlaps going black.
     gl.polygonOffset(-2, -20); gl.depthMask(false); gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
     gl.uniform1f(u.uFlat, 1);
@@ -572,18 +613,18 @@ export class View {
       gl.drawArrays(gl.TRIANGLES, 0, this.car.n);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
-    this.drawBits(dt, lamps, go, at);
   }
 
-  drawBits(dt, lamps, go, at) {
+  moveBits(dt, lamps, go, at) {
     const gl = this.gl, d = this.bitBuf.data, live = [];
     let n = 0;
     const put = (x, y, z, r, c, a, k) => { if (n < MAX_BITS + 39) d.set([x, y, z, c[0], c[1], c[2], a, r, k], n++ * 9); };
-    this.world.lights.forEach((p, i) => { if (i < lamps) { put(p[0], p[1], p[2], 42, go ? [0.2, 1, 0.45] : [1, 0.16, 0.1], 1, 1); } });
     if (this.world.theme.lamps) for (const { c, x, z } of at) { // headlights after dark
       const fx = Math.cos(c.a), fz = Math.sin(c.a);
       put(x + fx * 44, 1.5, z + fz * 44, 84, [1, 0.88, 0.62], 0.2 * (c.connected ? 1 : 0.4), 1);
     }
+    this.pools = n; // these come first, so that a driver's view can leave them out
+    this.world.lights.forEach((p, i) => { if (i < lamps) { put(p[0], p[1], p[2], 42, go ? [0.2, 1, 0.45] : [1, 0.16, 0.1], 1, 1); } });
     for (const b of this.bits) {
       b.t += dt;
       if (b.t >= b.life) continue;
@@ -596,13 +637,21 @@ export class View {
       live.push(b);
     }
     this.bits = live;
+    this.nBits = n;
     if (!n) return;
-    gl.depthMask(false);
-    gl.useProgram(this.P.bit.p);
-    gl.uniformMatrix4fv(this.P.bit.u.uVP, false, this.VP); gl.uniform1f(this.P.bit.u.uZoom, this.zoom); gl.uniform3fv(this.P.bit.u.uEye, this.eye);
-    gl.bindVertexArray(this.bitBuf.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuf.buf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuf.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, n * 9);
-    gl.drawArrays(gl.POINTS, 0, n);
+  }
+
+  drawBits(p, VP, zoom, eye, from = 0) {
+    const gl = this.gl;
+    if (this.nBits <= from) return;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u.uVP, false, VP); gl.uniform1f(p.u.uZoom, zoom); gl.uniform3fv(p.u.uEye, eye);
+    gl.bindVertexArray(this.bitBuf.vao);
+    gl.drawArrays(gl.POINTS, from, this.nBits - from);
     gl.depthMask(true);
   }
 }
