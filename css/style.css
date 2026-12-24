@@ -113,7 +113,9 @@ h1, h2, .wordmark, .code, .code-input, .lapbig, .pedal, .place, .count, .bigplac
 .tname span { display: block; font-size: clamp(16px, 1.2vw, 24px); font-weight: 700; font-stretch: 100%; letter-spacing: 0; margin-top: 6px; color: var(--ink-2); }
 .arrow { width: 60px; height: 60px; border-radius: 14px; background: var(--soft); font-weight: 700; font-size: 32px; line-height: 1; padding-bottom: 6px; flex: none; }
 .arrow:hover { background: var(--rule); }
-.laps { display: flex; align-items: center; gap: 16px; background: var(--paper); border-radius: 18px; padding: 10px 10px 10px 22px; font-weight: 700; box-shadow: 0 8px 24px rgba(16, 24, 40, .2); }
+.laps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; background: var(--paper); border-radius: 18px; padding: 10px 10px 10px 22px; font-weight: 700; box-shadow: 0 8px 24px rgba(16, 24, 40, .2); }
+@media (max-width: 1500px) { .laps { gap: 10px 12px; padding-left: 16px; } .laps .seg button { min-width: 44px; font-size: 16px; } }
+.laps .views button { padding: 0 clamp(10px, .85vw, 16px); }
 .seg { display: flex; gap: 4px; background: var(--soft); border-radius: 12px; padding: 4px; }
 .seg button { min-width: 52px; height: 42px; border-radius: 9px; font-weight: 700; font-size: 18px; }
 .seg button.on { background: var(--ink); color: #fff; }
@@ -166,6 +168,45 @@ h1, h2, .wordmark, .code, .code-input, .lapbig, .pedal, .place, .count, .bigplac
 .board .pos { align-self: stretch; width: 1.9em; display: grid; place-items: center; background: var(--ink); color: #fff; flex: none; }
 .board .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .home .pos { background: conic-gradient(#fff 25%, #14161b 0 50%, #fff 0 75%, #14161b 0) 0 0 / 12px 12px; color: transparent; }
+
+/* --------------------------------------------------- TV race, first person */
+/* The rectangles fill everything above one thin bar: the running order, then the buttons and the code. */
+.inside { --bar: clamp(36px, 2.9vw, 56px); }
+.inside .hud { top: auto; bottom: 0; left: auto; height: var(--bar); padding: 4px 4px 4px 0; align-items: stretch; }
+.inside .hud .left { display: none; }
+.inside .hud .right { height: auto; gap: 4px; }
+.inside .hud .right > * { border-radius: 8px; }
+.inside .board { left: 4px; bottom: 4px; height: calc(var(--bar) - 8px); }
+.inside .board li { border-radius: 8px; border-right-width: 4px; font-size: clamp(12px, 1.05vw, 20px); }
+.seats { position: absolute; inset: 0; pointer-events: none; }
+.seat { position: absolute; overflow: hidden; color: #fff; font-weight: 700; font-size: calc(var(--u) * 4); line-height: 1; border: max(3px, calc(var(--u) * .9)) solid var(--c); border-radius: calc(var(--u) * 1.6); }
+.seat > div { position: absolute; }
+.seat .who { left: 0; top: 0; display: flex; align-items: stretch; background: var(--c); color: var(--on); border-radius: 0 0 calc(var(--u) * 1.6) 0; font-weight: 800; font-size: calc(var(--u) * 4.6); max-width: 62%; }
+.seat .who b { font-weight: 900; font-stretch: 115%; font-size: calc(var(--u) * 8.4); min-width: 1.35em; padding: .1em .22em .12em .2em; text-align: center; background: var(--ink); color: #fff; border-radius: 0 0 calc(var(--u) * 1.6) 0; }
+.seat .who span { align-self: center; padding: 0 .55em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.seat .laps { right: calc(var(--u) * 2.2); top: calc(var(--u) * 2.2); font-size: calc(var(--u) * 4.4); display: block; background: none; box-shadow: none; padding: 0; text-shadow: 0 0 .35em rgba(10, 14, 24, .75), 0 1px 2px rgba(10, 14, 24, .6); }
+.seat .laps b { font-weight: 900; font-size: 1.6em; }
+.seat .speed { right: calc(var(--u) * 2.2); bottom: calc(var(--u) * 1.8); font-size: calc(var(--u) * 2.8); text-align: right; text-shadow: 0 0 .5em rgba(10, 14, 24, .8); }
+.seat .speed b { font-weight: 900; font-stretch: 112%; font-size: calc(var(--u) * 7.6); margin-right: .14em; }
+.seat .cue { left: 50%; top: calc(var(--u) * 4); display: flex; gap: calc(var(--u) * .5); opacity: 0; transition: opacity .15s; }
+.seat .cue.on { opacity: 1; }
+.seat .cue svg { height: calc(var(--u) * 8); fill: #fff; stroke: #14161b; stroke-width: 1.6; paint-order: stroke; overflow: visible; }
+.seat .cue.hard svg { fill: #ffd21f; }
+.seat .note { left: 0; right: 0; top: 24%; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.4); text-align: center; }
+.seat .note strong { padding: .28em .6em; border-radius: .4em; background: var(--ink); font-weight: 800; font-size: calc(var(--u) * 6); }
+.seat .note em { font-style: normal; font-size: calc(var(--u) * 5); text-shadow: 0 0 .5em rgba(10, 14, 24, .9); }
+.seat .note .turn { display: flex; align-items: center; gap: .4em; background: var(--signal); }
+.seat .note .turn svg { height: 1.3em; fill: none; stroke: #fff; stroke-width: 3; }
+.seat .note .end { background: var(--c); color: var(--on); font-weight: 900; font-stretch: 118%; font-size: calc(var(--u) * 15); padding: .12em .4em; }
+.seat .lamps { display: flex; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.6); border-radius: 99px; background: var(--ink); }
+.seat .lamps i { width: calc(var(--u) * 8); height: calc(var(--u) * 8); border-radius: 50%; background: #2b2f38; }
+.seat .lamps i.on { background: #ff2a1c; }
+.seat .lamps.go { animation: away .9s ease-in both; }
+.seat .lamps.go i { background: #10b364; }
+.seat.away::before { content: ""; position: absolute; inset: 0; background: rgba(20, 22, 27, .6); }
+.inside .tags b { font-size: clamp(10px, .72vw, 15px); }
+.tags.hidden { display: none; }
+.toast { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); padding: 16px 24px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: clamp(16px, 1.3vw, 24px); }
 
 .tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .tags b { position: absolute; left: 0; top: 0; padding: .16em .5em; border-radius: .45em; font-weight: 800; font-size: clamp(12px, .95vw, 20px); line-height: 1.2; white-space: nowrap; will-change: transform; }

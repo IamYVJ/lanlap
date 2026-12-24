@@ -24,6 +24,7 @@ export class Flat {
 
   // The circuit, kept as a picture. Tyre marks are added to it.
   clean() {
+    if (!this.shot) return;
     const { shot, canvas: cv } = this, t = shot.track, T = theme(t);
     this.pic = document.createElement('canvas');
     this.pic.width = cv.width; this.pic.height = cv.height;

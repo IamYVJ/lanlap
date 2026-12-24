@@ -6,6 +6,8 @@ import { TRACKS, ROAD } from './tracks.js';
 import { Race, makeCar, COLORS, DT, fmtTime } from './game.js';
 import { openView, swapIfSlow } from './view.js';
 import { theme } from './scenery.js';
+import { Seats } from './seats.js';
+import { Tiles, split } from './tiles.js';
 import * as sound from './sound.js';
 
 const MAX = 8;
@@ -19,6 +21,7 @@ const S = {
   laps: store.get('laps', 3),
   race: null,
   screen: 'lobby',             // lobby | race
+  inside: store.get('view') === 'inside', // race seen from inside the cars, not from above
   keys: new Set(),
 };
 
@@ -196,6 +199,7 @@ function startRace() {
   S.race = race;
   S.screen = 'race';
   lastCount = 0;
+  view.clean(); seats?.wipe();
   renderRace();
   sendStatus();
 }
@@ -289,7 +293,8 @@ function renderLobby() {
         h('span', {}, 'Laps'),
         h('div', { class: 'seg' }, ...LAP_CHOICES.map((n) => h('button', {
           class: n === S.laps ? 'on' : '', onclick: () => { S.laps = n; store.set('laps', n); refresh(); },
-        }, String(n)))))),
+        }, String(n)))),
+        viewPicker())),
     h('div', { class: 'panel side' },
       h('header', {}, h('h2', {}, 'Drivers ', h('span', {}, `${players.length}/${MAX}`)), sound.soundButton()),
       h('ol', { class: 'slots' }, slots),
@@ -303,6 +308,21 @@ function renderLobby() {
   frameShot();
 }
 
+// From above, or a rectangle for every driver. Null where there is no 3D.
+function viewPicker() {
+  if (!view?.gl) return null;
+  const pick = (inside, text) => h('button', { class: inside === S.inside ? 'on' : '', title: 'V key', onclick: (e) => { setInside(inside); if (e.detail) document.activeElement?.blur(); } }, text);
+  return h('div', { class: 'seg views', 'aria-label': 'View' }, pick(false, 'From above'), pick(true, 'First person'));
+}
+
+function setInside(on) {
+  if (!view.gl || on === S.inside) return;
+  S.inside = on;
+  view.quality = 1; shown = ''; // one view being too much says nothing of the other
+  store.set('view', on ? 'inside' : 'above');
+  if (S.screen === 'lobby') renderLobby(); else renderRace();
+}
+
 function pickTrack(d) {
   S.trackIx = (S.trackIx + d + TRACKS.length) % TRACKS.length;
   store.set('track', S.trackIx);
@@ -312,6 +332,7 @@ function pickTrack(d) {
 // --------------------------------------------------------------- race UI ---
 
 let view = null, hud = null, shown = '', grid = [], tags = new Map();
+let seats = null, tiles = null, cut = null; // first person: what draws it, what is written on it, and who sits where
 
 function renderRace() {
   hud = {
@@ -322,16 +343,70 @@ function renderRace() {
     tags: h('div', { class: 'tags' }),
     cells: new Map(),
   };
+  tiles = null; cut = null; showing = '';
   tags = new Map();
   lastBoard = ''; // the new board starts empty, so fill it even if the order is the same
-  mount(h('section', { class: 'tv race' },
-    hud.tags,
+  const inside = !!splitters().length;
+  if (inside) tiles = new Tiles();
+  mount(h('section', { class: 'tv race' + (inside ? ' inside' : '') },
+    tiles?.el, hud.tags,
     h('header', { class: 'hud' },
       h('div', { class: 'left' }, hud.lap, h('div', { class: 'where' }, wordmark('small'), h('span', {}, S.race.track.name))),
-      h('div', { class: 'right' }, sound.soundButton(), h('div', { class: 'mini-code' }, h('span', {}, 'Join'), S.code))),
+      h('div', { class: 'right' }, viewButton(), sound.soundButton(), h('div', { class: 'mini-code' }, h('span', {}, 'Join'), S.code))),
     hud.board, hud.center, hud.results));
-  view.clean();
   frameShot();
+  if (S.race.phase === 'done') showResults();
+}
+
+const viewButton = () => (view.gl ? h('button', { class: 'sound', title: 'V key', onclick: (e) => { setInside(!S.inside); } }, S.inside ? 'From above' : 'First person') : null);
+
+// ---------------------------------------------------------- first person ---
+
+// Who gets a rectangle: everyone but the bots, in the order they joined. A
+// phone that has been gone for a while gives its rectangle up, and has it back
+// if it returns. With nobody left to drive, the view is from above.
+const GONE = 15000;
+function splitters() {
+  if (!S.inside || !S.race || !view.gl) return [];
+  const now = performance.now();
+  return humans().filter((p) => {
+    if (!p.car) return false;
+    if (awake(p)) p.left = 0; else p.left ||= now;
+    return !p.left || now - p.left < GONE;
+  });
+}
+
+let showing = '';
+function arrange() {
+  const who = splitters(), key = who.map((p) => p.token).join();
+  if (key === showing) return;
+  if (!who.length !== !tiles) { renderRace(); return; }
+  frameShot();
+}
+
+function frameSeats(who) {
+  const low = document.querySelector('.hud').getBoundingClientRect();
+  showing = who.map((p) => p.token).join();
+  cut = split(who.length, innerWidth, low.top);
+  cut.seats.forEach((s, i) => { s.car = who[i].car; });
+  tiles.place(cut.seats);
+  hud.board.style.right = innerWidth - document.querySelector('.hud .right').getBoundingClientRect().left + 4 + 'px';
+  const b = cut.spare, pad = b ? b.w * 0.05 : 0;
+  hud.tags.style.clipPath = b ? `inset(${b.y}px ${innerWidth - b.x - b.w}px ${innerHeight - b.y - b.h}px ${b.x}px)` : '';
+  hud.tags.classList.toggle('hidden', !b);
+  // With no spare corner the view from above isn't drawn, but its shot still sets the size.
+  return { track: S.race.track, tilt: 0.5, blur: 0.4, most: 2.2e6, fit: b ? { x: b.x + pad, y: b.y + pad, w: b.w - pad * 2, h: b.h - pad * 2 } : { x: 0, y: 0, w: innerWidth, h: low.top } };
+}
+
+// 3D from the seats is a good deal more work. If it is too much, go back to
+// the view from above, and say why.
+function tooSlow() {
+  view.hopeless = false; view.quality = 1; shown = '';
+  S.inside = false;
+  renderRace();
+  const n = h('p', { class: 'toast' }, 'First person was too slow on this screen, so here is the view from above.');
+  document.querySelector('.race').append(n);
+  setTimeout(() => n.remove(), 7000);
 }
 
 // In the lobby, drivers wait on the grid in the order they joined.
@@ -349,7 +424,8 @@ function frameShot() {
   if (!view) return;
   const W = innerWidth, H = innerHeight, box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
   let shot;
-  if (S.screen === 'race') {
+  if (S.screen === 'race' && tiles) shot = frameSeats(splitters());
+  else if (S.screen === 'race') {
     const top = box('.hud'), low = box('.board'), y = top.bottom + 4, pad = Math.max(10, W * 0.012);
     shot = { track: S.race.track, fit: { x: pad, y, w: W - pad * 2, h: Math.max(80, low.top - y - 10) } };
     // Lean the camera back as far as the shape of the screen allows.
@@ -360,11 +436,11 @@ function frameShot() {
     const x = beside ? a.right : 0, w = beside ? b.left - x : W, y = c.bottom, end = box('.laps').top;
     shot = { track: TRACKS[S.trackIx], tilt: 0.78, dist: 2100, fit: { x: x + w * 0.05, y: y + (end - y) * 0.06, w: w * 0.9, h: (end - y) * 0.84 } };
   }
-  const key = JSON.stringify([shot.track.name, shot.tilt, shot.fit, W, H, window.devicePixelRatio]);
+  const key = JSON.stringify([shot.track.name, shot.tilt, shot.fit, !!tiles, W, H, window.devicePixelRatio]);
   if (key === shown) return;
   shown = key;
   view.look(shot);
-  if (S.screen === 'race') chooseSides(shot.track, shot.fit);
+  if (S.screen === 'race') chooseSides(shot.track, tiles ? cut.spare || shot.fit : { x: 0, w: innerWidth, y: shot.fit.y, h: shot.fit.h });
 }
 let sized = 0;
 addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(frameShot, 120); });
@@ -379,7 +455,7 @@ function chooseSides(t, fit) {
     let d = 200;
     for (let k = 0; k < t.n; k += 5) d = Math.min(d, Math.hypot(t.xs[k] - x, t.ys[k] - y));
     const [u, v] = view.spot(x, 0, y);
-    return Math.max(0, 90 - d) + (u < 60 || u > innerWidth - 60 ? 60 : 0) + (v < fit.y || v > fit.y + fit.h ? 25 : 0);
+    return Math.max(0, 90 - d) + (u < fit.x + 60 || u > fit.x + fit.w - 60 ? 60 : 0) + (v < fit.y || v > fit.y + fit.h ? 25 : 0);
   }));
   // The cheapest way round, found by walking two laps and reading back the second.
   let sum = [0, 0];
@@ -396,7 +472,7 @@ function chooseSides(t, fit) {
 // A name beside the road for every car, on a line that leads to it, so names
 // don't cover the cars.
 function nameCars(cars, alpha, dt) {
-  const t = S.race.track, list = [], ease = 1 - Math.exp(-dt * 9);
+  const t = S.race.track, list = [], ease = 1 - Math.exp(-dt * 9), x0 = cut?.spare ? cut.spare.x : 0, x1 = cut?.spare ? cut.spare.x + cut.spare.w : innerWidth;
   for (const c of cars) {
     let g = tags.get(c.id);
     if (!g) {
@@ -437,7 +513,7 @@ function nameCars(cars, alpha, dt) {
   }
   for (const a of list) {
     const g = a.g;
-    a.x = clamp(a.x, g.w / 2 + 6, innerWidth - g.w / 2 - 6);
+    a.x = clamp(a.x, x0 + g.w / 2 + 6, x1 - g.w / 2 - 6);
     g.ox = a.x - a.cx; g.oy = a.y - a.cy;
     g.el.style.transform = `translate(${(a.x - g.w / 2).toFixed(1)}px,${(a.y - g.h / 2).toFixed(1)}px)`;
     g.line.style.transform = `translate(${a.cx.toFixed(1)}px,${a.cy.toFixed(1)}px) rotate(${Math.atan2(g.oy, g.ox).toFixed(3)}rad) scaleX(${Math.hypot(g.ox, g.oy).toFixed(1)})`;
@@ -477,7 +553,7 @@ function updateHud() {
   const n = r.phase === 'countdown' ? Math.ceil(r.countdown) : 0, go = r.phase === 'racing' && r.time < 0.9;
   const center = n ? `<div class="lights">${[3, 2, 1].map((k) => `<i class="${n <= k ? 'on' : ''}">${n === k ? k : ''}</i>`).join('')}</div>`
     : go ? '<div class="lights go"><i>G</i><i>O</i><i>!</i></div>' : '';
-  if (hud.centerTxt !== center) hud.center.innerHTML = hud.centerTxt = center;
+  if (!tiles && hud.centerTxt !== center) hud.center.innerHTML = hud.centerTxt = center;
 }
 
 function showResults() {
@@ -510,6 +586,7 @@ function showResults() {
 let acc = 0, last = 0, lastStatus = 0, lastAwake = '', lastCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (tiles && view.hopeless) tooSlow();
   view = swapIfSlow(view);
   const r = S.race;
   if (S.screen === 'race' && r) {
@@ -523,9 +600,12 @@ function frame(now) {
     if (count && count !== lastCount) sound.beep();
     lastCount = count;
     const alpha = r.phase === 'racing' ? acc / DT : 0;
-    view.draw(r.cars, alpha, dt, { lamps: count ? 4 - count : r.phase === 'racing' && r.time < 3 ? 3 : 0, go: !count });
-    nameCars(r.cars, alpha, dt);
+    arrange();
+    const lamps = { lamps: count ? 4 - count : r.phase === 'racing' && r.time < 3 ? 3 : 0, go: !count };
+    if (tiles) seatsNow().draw(r.cars, alpha, dt, lamps, cut.seats, cut.spare); else view.draw(r.cars, alpha, dt, lamps);
+    if (!tiles || cut.spare) nameCars(r.cars, alpha, dt);
     updateHud();
+    tiles?.update(r, dt, S.code);
     sound.drive(r);
     // Coast a car whose phone stopped talking, and grey it out if that goes on.
     for (const p of S.players.values()) {
@@ -536,6 +616,7 @@ function frame(now) {
     if (now - lastStatus > 250) { lastStatus = now; sendStatus(); }
   } else {
     view.draw(grid, 0, Math.min(0.1, (now - (last || now)) / 1000));
+    if (S.inside && view.done) seatsNow().prepare();
   }
   if (S.screen === 'lobby' && now - lastStatus > 2000) {
     lastStatus = now;
@@ -544,6 +625,11 @@ function frame(now) {
     sendStatus();
   }
   last = now;
+}
+
+function seatsNow() {
+  if (seats?.view !== view || seats.age !== view.age) { seats = new Seats(view); seats.age = view.age; }
+  return seats;
 }
 
 function onEvent(e) {
@@ -588,6 +674,7 @@ addEventListener('keydown', (e) => {
   S.keys.add(e.code);
   if (e.target.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
   if (sound.isSoundKey(e)) { if (!e.repeat) sound.toggleSound(); return; }
+  if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) setInside(!S.inside); return; }
   if (S.screen === 'lobby') {
     if (e.key === 'Enter') startRace();
     else if (e.key === 'b' || e.key === 'B') addBot();
