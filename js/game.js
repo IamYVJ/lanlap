@@ -2,7 +2,7 @@
 
 import { ROAD, nearest, nearestGlobal } from './tracks.js';
 
-export const COLORS = ['#ff4d2e', '#2b59ff', '#00a37a', '#f2b500', '#b23cff', '#ff5fa2', '#00b3d6', '#7a5c3e'];
+export const COLORS = ['#ff3b30', '#2f66ff', '#10b364', '#ffc61a', '#8a3dff', '#ff74bb', '#1accea', '#f6f7f9'];
 export const CAR = { len: 30, wid: 16, r: 12 };
 
 const P = {
