@@ -1,9 +1,11 @@
 // host.js: the TV. Owns the room, the race and the rendering.
 
-import { h, mount, wordmark, store, cleanName, loadScript, ordinal } from './ui.js';
+import { h, mount, wordmark, store, cleanName, loadScript, ordinal, onColor } from './ui.js';
 import * as net from './net.js';
-import { TRACKS, WORLD, ROAD, tracePath } from './tracks.js';
-import { Race, makeCar, COLORS, CAR, DT, fmtTime } from './game.js';
+import { TRACKS, ROAD } from './tracks.js';
+import { Race, makeCar, COLORS, DT, fmtTime } from './game.js';
+import { openView, swapIfSlow } from './view.js';
+import { theme } from './scenery.js';
 import * as sound from './sound.js';
 
 const MAX = 8;
@@ -194,7 +196,6 @@ function startRace() {
   S.race = race;
   S.screen = 'race';
   lastCount = 0;
-  marks = null;
   renderRace();
   sendStatus();
 }
@@ -207,12 +208,12 @@ function joinMidRace(p) {
   p.car.x = t.xs[i]; p.car.y = t.ys[i]; p.car.a = Math.atan2(t.ty[i], t.tx[i]); p.car.idx = i;
   p.car.lapStart = r.time;
   r.cars.push(p.car);
-  resize(); // the leaderboard just grew
 }
 
 function toLobby() {
   S.screen = 'lobby';
   S.race = null;
+  grid = [];
   sound.drive(null);
   for (const p of S.players.values()) p.car = null;
   renderLobby();
@@ -237,24 +238,9 @@ async function drawQR(canvas) {
   const n = qr.getModuleCount(), px = 8, pad = 2;
   canvas.width = canvas.height = (n + pad * 2) * px;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#f2f0eb'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#111';
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#14161b';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + pad) * px, (r + pad) * px, px, px);
-}
-
-function trackPreview(track, size = 360) {
-  const cv = h('canvas', { class: 'preview', width: size * 2, height: Math.round(size * 2 * WORLD.h / WORLD.w) });
-  const ctx = cv.getContext('2d');
-  const s = cv.width / WORLD.w;
-  ctx.scale(s, s);
-  ctx.lineJoin = ctx.lineCap = 'round';
-  tracePath(ctx, track);
-  ctx.strokeStyle = '#111'; ctx.lineWidth = ROAD * 0.55; ctx.stroke();
-  const a = Math.atan2(track.ty[0], track.tx[0]);
-  ctx.save(); ctx.translate(track.xs[0], track.ys[0]); ctx.rotate(a);
-  ctx.fillStyle = '#ff4d2e'; ctx.fillRect(-5, -ROAD * 0.4, 10, ROAD * 0.8);
-  ctx.restore();
-  return cv;
 }
 
 let lobbyQR = '';
@@ -271,11 +257,10 @@ function renderLobby() {
   const slots = [];
   for (let i = 0; i < MAX; i++) {
     const p = players[i];
-    if (!p) { slots.push(h('li', { class: 'slot empty' }, h('span', { class: 'num' }, String(i + 1).padStart(2, '0')), h('span', { class: 'nm' }, 'Open seat'))); continue; }
+    if (!p) { slots.push(h('li', { class: 'slot empty' }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'nm' }, 'Open seat'))); continue; }
     const tag = p.bot ? 'Bot' : p.kb ? 'Keyboard' : awake(p) ? (p === lead() ? 'Lead' : 'Ready') : 'Away';
     slots.push(h('li', { class: 'slot' + (awake(p) ? '' : ' away') },
-      h('span', { class: 'num' }, String(i + 1).padStart(2, '0')),
-      h('span', { class: 'swatch', style: { background: p.color } }),
+      h('span', { class: 'num', style: { background: p.color, color: onColor(p.color) } }, String(i + 1)),
       h('span', { class: 'nm' }, p.name),
       h('span', { class: 'tag' }, tag),
       h('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + p.name, onclick: () => removePlayer(p.token) }, '×'),
@@ -288,44 +273,34 @@ function renderLobby() {
   if (needQR) qrCanvas = h('canvas', { class: 'qr', width: 10, height: 10 });
 
   mount(h('section', { class: 'tv lobby' },
-    h('header', {},
-      wordmark(),
-      h('div', { class: 'right' }, sound.soundButton(),
-        h('span', { class: 'label status ' + S.status }, h('i'), statusText))),
-    h('div', { class: 'cols' },
-      h('div', { class: 'join' },
-        h('span', { class: 'label' }, 'Join on your phone'),
-        h('div', { class: 'code', 'aria-label': 'Room code' }, ...S.code.split('').map((ch) => h('span', {}, ch))),
-        h('div', { class: 'qrwrap' }, qrCanvas,
-          h('p', { class: 'how' }, 'Scan with your camera, or open', h('br'),
-            h('strong', {}, location.host + location.pathname), h('br'), 'and enter the code.')),
-      ),
-      h('div', { class: 'side' },
-        h('div', { class: 'block' },
-          h('span', { class: 'label' }, `Drivers · ${players.length}/${MAX}`),
-          h('ol', { class: 'slots' }, slots)),
-        h('div', { class: 'block settings' },
-          h('div', { class: 'setting' },
-            h('span', { class: 'label' }, 'Circuit'),
-            h('div', { class: 'picker' },
-              h('button', { class: 'arrow', 'aria-label': 'Previous circuit', onclick: () => pickTrack(-1) }, '‹'),
-              h('div', { class: 'tname' }, h('em', {}, track.name), h('small', {}, `${(track.length / 100).toFixed(1)} units`)),
-              h('button', { class: 'arrow', 'aria-label': 'Next circuit', onclick: () => pickTrack(1) }, '›')),
-            trackPreview(track)),
-          h('div', { class: 'setting' },
-            h('span', { class: 'label' }, 'Laps'),
-            h('div', { class: 'seg' }, ...LAP_CHOICES.map((n) => h('button', {
-              class: n === S.laps ? 'on' : '', onclick: () => { S.laps = n; store.set('laps', n); refresh(); },
-            }, String(n)))))),
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn ghost', onclick: addBot, disabled: players.length >= MAX }, '+ Bot'),
-          h('button', { class: 'btn solid', onclick: startRace, disabled: !ready }, 'Start race'),
-        ),
-        h('p', { class: 'hint' }, ready ? 'The lead phone can start too. Enter starts here.' : 'Waiting for drivers. Add a bot to try a lap.'),
-      ),
-    ),
+    h('div', { class: 'panel join' },
+      h('header', {}, wordmark(), h('span', { class: 'status ' + S.status }, h('i'), statusText)),
+      h('h2', {}, 'Join on your phone'),
+      h('div', { class: 'code', 'aria-label': 'Room code' }, ...S.code.split('').map((ch) => h('span', {}, ch))),
+      h('div', { class: 'qrwrap' }, qrCanvas,
+        h('p', { class: 'how' }, 'Scan with your camera, or open ',
+          h('strong', {}, location.host + location.pathname), ' and enter the code.'))),
+    h('div', { class: 'middle' },
+      h('div', { class: 'circuit' },
+        h('button', { class: 'arrow', 'aria-label': 'Previous circuit', onclick: () => pickTrack(-1) }, '‹'),
+        h('div', { class: 'tname' }, h('h1', {}, track.name), h('span', {}, theme(track).place)),
+        h('button', { class: 'arrow', 'aria-label': 'Next circuit', onclick: () => pickTrack(1) }, '›')),
+      h('div', { class: 'laps' },
+        h('span', {}, 'Laps'),
+        h('div', { class: 'seg' }, ...LAP_CHOICES.map((n) => h('button', {
+          class: n === S.laps ? 'on' : '', onclick: () => { S.laps = n; store.set('laps', n); refresh(); },
+        }, String(n)))))),
+    h('div', { class: 'panel side' },
+      h('header', {}, h('h2', {}, 'Drivers ', h('span', {}, `${players.length}/${MAX}`)), sound.soundButton()),
+      h('ol', { class: 'slots' }, slots),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn ghost', onclick: addBot, disabled: players.length >= MAX }, 'Add a bot'),
+        h('button', { class: 'btn solid', onclick: startRace, disabled: !ready }, 'Start race')),
+      h('p', { class: 'hint' }, ready ? 'The lead phone can start too. Enter starts here.' : 'Waiting for drivers. Add a bot to try a lap.')),
   ));
   if (needQR) { lobbyQR = url; drawQR(qrCanvas); }
+  parkCars(players);
+  frameShot();
 }
 
 function pickTrack(d) {
@@ -336,136 +311,138 @@ function pickTrack(d) {
 
 // --------------------------------------------------------------- race UI ---
 
-let cv, ctx, hud, marks = null, view = { s: 1, ox: 0, oy: 0 };
+let view = null, hud = null, shown = '', grid = [], tags = new Map();
 
 function renderRace() {
-  cv = h('canvas', { class: 'stage' });
   hud = {
     lap: h('div', { class: 'lapbig' }),
     board: h('ol', { class: 'board' }),
     center: h('div', { class: 'center' }),
     results: h('div', { class: 'results hidden' }),
+    tags: h('div', { class: 'tags' }),
+    cells: new Map(),
   };
+  tags = new Map();
   lastBoard = ''; // the new board starts empty, so fill it even if the order is the same
   mount(h('section', { class: 'tv race' },
-    cv,
+    hud.tags,
     h('header', { class: 'hud' },
-      h('div', { class: 'left' }, wordmark('small'), h('span', { class: 'label' }, TRACKS[S.trackIx].name)),
-      hud.lap,
-      h('div', { class: 'right' }, sound.soundButton(), h('span', { class: 'label' }, 'Join'), h('span', { class: 'mini-code' }, S.code))),
+      h('div', { class: 'left' }, hud.lap, h('div', { class: 'where' }, wordmark('small'), h('span', {}, S.race.track.name))),
+      h('div', { class: 'right' }, sound.soundButton(), h('div', { class: 'mini-code' }, h('span', {}, 'Join'), S.code))),
     hud.board, hud.center, hud.results));
-  ctx = cv.getContext('2d');
-  resize();
+  view.clean();
+  frameShot();
 }
 
-function resize() {
-  if (!cv) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = cv.clientWidth, hgt = cv.clientHeight;
-  cv.width = Math.round(w * dpr); cv.height = Math.round(hgt * dpr);
-  const v = fitTrack(w, hgt);
-  view = { s: v.s * dpr, ox: v.ox * dpr, oy: v.oy * dpr };
-  marks = null;
+// In the lobby, drivers wait on the grid in the order they joined.
+function parkCars(players) {
+  const race = new Race(TRACKS[S.trackIx], S.laps), had = new Map(grid.map((c) => [c.id, c]));
+  race.cars = players.map((p) => had.get(p.token) || makeCar(p.token, p.name, p.color, true));
+  for (const c of race.cars) c.connected = awake(S.players.get(c.id));
+  race.grid();
+  grid = race.cars;
 }
-addEventListener('resize', resize);
 
-// Centre the circuit. If the leaderboard in the bottom right corner would cover
-// any road, slide the circuit left, and shrink it only if that is not enough.
-function fitTrack(w, hgt) {
-  const pad = 0.06, full = Math.min(w * (1 - pad * 2) / WORLD.w, hgt * (1 - pad * 2.4) / WORLD.h);
-  const at = (s) => ({ s, ox: (w - WORLD.w * s) / 2, oy: (hgt - WORLD.h * s) / 2 + hgt * 0.02 });
-  const r = S.race;
-  if (!r) return at(full);
-  const t = r.track, minX = Math.min(...t.xs), half = ROAD / 2 + 17; // road and verge
-  const boardX = w - clamp(w * 0.03, 18, 48) - 200, boardY = hgt - clamp(hgt * 0.03, 16, 40) - r.cars.length * 34 - 6;
-  for (let s = full; s > full * 0.5; s *= 0.98) {
-    const v = at(s);
-    let over = 0;
-    for (let i = 0; i < t.n; i++) {
-      if ((t.ys[i] + half) * s + v.oy > boardY) over = Math.max(over, (t.xs[i] + half) * s + v.ox - boardX);
+// Point the camera. The circuit fills whatever the panels leave free, so no
+// road is ever hidden behind them. Only a real change draws it afresh.
+function frameShot() {
+  if (!view) return;
+  const W = innerWidth, H = innerHeight, box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+  let shot;
+  if (S.screen === 'race') {
+    const top = box('.hud'), low = box('.board'), y = top.bottom + 4, pad = Math.max(10, W * 0.012);
+    shot = { track: S.race.track, fit: { x: pad, y, w: W - pad * 2, h: Math.max(80, low.top - y - 10) } };
+    // Lean the camera back as far as the shape of the screen allows.
+    shot.tilt = Math.max(0.3, Math.min(0.68, 0.68 - (1.9 - shot.fit.w / shot.fit.h) * 0.6));
+  } else {
+    const a = box('.join'), b = box('.side'), c = box('.circuit');
+    const beside = b.left - a.right > W * 0.2;
+    const x = beside ? a.right : 0, w = beside ? b.left - x : W, y = c.bottom, end = box('.laps').top;
+    shot = { track: TRACKS[S.trackIx], tilt: 0.78, dist: 2100, fit: { x: x + w * 0.05, y: y + (end - y) * 0.06, w: w * 0.9, h: (end - y) * 0.84 } };
+  }
+  const key = JSON.stringify([shot.track.name, shot.tilt, shot.fit, W, H, window.devicePixelRatio]);
+  if (key === shown) return;
+  shown = key;
+  view.look(shot);
+  if (S.screen === 'race') chooseSides(shot.track, shot.fit);
+}
+let sized = 0;
+addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(frameShot, 120); });
+
+// Which side of the road the names go, all the way round: wherever there is
+// room beside the road, the next stretch of it and the edges of the screen.
+// Changing sides sends names across the road, so that has a price too.
+let nameSide = [];
+function chooseSides(t, fit) {
+  const cost = [1, -1].map((s) => Array.from({ length: t.n }, (_, i) => {
+    const x = t.xs[i] - t.ty[i] * s * 112, y = t.ys[i] + t.tx[i] * s * 112;
+    let d = 200;
+    for (let k = 0; k < t.n; k += 5) d = Math.min(d, Math.hypot(t.xs[k] - x, t.ys[k] - y));
+    const [u, v] = view.spot(x, 0, y);
+    return Math.max(0, 90 - d) + (u < 60 || u > innerWidth - 60 ? 60 : 0) + (v < fit.y || v > fit.y + fit.h ? 25 : 0);
+  }));
+  // The cheapest way round, found by walking two laps and reading back the second.
+  let sum = [0, 0];
+  const from = [], N = t.n * 2;
+  for (let i = 0; i < N; i++) {
+    const swap = [0, 1].map((k) => (sum[1 - k] + 1500 < sum[k] ? 1 - k : k));
+    from.push(swap);
+    sum = swap.map((f, k) => sum[f] + (f === k ? 0 : 1500) + cost[k][i % t.n]);
+  }
+  let k = sum[0] < sum[1] ? 0 : 1;
+  for (let i = N - 1; i >= t.n; i--) { nameSide[i - t.n] = k ? -1 : 1; k = from[i][k]; }
+}
+
+// A name beside the road for every car, on a line that leads to it, so names
+// don't cover the cars.
+function nameCars(cars, alpha, dt) {
+  const t = S.race.track, list = [], ease = 1 - Math.exp(-dt * 9);
+  for (const c of cars) {
+    let g = tags.get(c.id);
+    if (!g) {
+      const line = h('i', { style: { background: c.color } }), el = h('b', { style: { background: c.color, color: onColor(c.color) } }, c.name);
+      hud.tags.prepend(line); hud.tags.append(el);
+      g = { el, line, w: el.offsetWidth, h: el.offsetHeight, name: c.name };
+      tags.set(c.id, g);
     }
-    if ((minX - half) * s + v.ox - over >= Math.min(12, (minX - half) * s + v.ox)) return { ...v, ox: v.ox - over };
+    if (g.name !== c.name) { g.name = c.name; g.el.textContent = c.name; g.w = g.el.offsetWidth; }
+    const i = c.idx, s = nameSide[i] || 1, nx = -t.ty[i] * s, ny = t.tx[i] * s;
+    const x = c.x + c.vx * DT * alpha, y = c.y + c.vy * DT * alpha, out = ROAD / 2 + 13 - ((x - t.xs[i]) * nx + (y - t.ys[i]) * ny);
+    const [cx, cy] = view.spot(x, 6, y), [ex, ey] = view.spot(x + nx * out, 0, y + ny * out), d = Math.hypot(ex - cx, ey - cy) || 1;
+    const ux = (ex - cx) / d, uy = (ey - cy) / d;
+    const ix = ex + ux * g.w / 2, iy = ey + uy * g.h / 2; // where it would like to be
+    list.push({ g, c, cx, cy, ux, uy, ix, iy, x: ix, y: iy });
   }
-  return at(full);
-}
-
-function buildMarks() {
-  marks = document.createElement('canvas');
-  marks.width = cv.width; marks.height = cv.height;
-}
-
-function draw(alpha) {
-  if (!ctx || !S.race) return;
-  const r = S.race, t = r.track;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#f2f0eb';
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.setTransform(view.s, 0, 0, view.s, view.ox, view.oy);
-  ctx.lineJoin = ctx.lineCap = 'round';
-
-  // Verge, road, centre line.
-  tracePath(ctx, t);
-  ctx.strokeStyle = '#e4e0d7'; ctx.lineWidth = ROAD + 34; ctx.stroke();
-  ctx.strokeStyle = '#151515'; ctx.lineWidth = ROAD; ctx.stroke();
-  ctx.setLineDash([14, 22]);
-  ctx.strokeStyle = 'rgba(242,240,235,.22)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Start line chequers.
-  const a0 = Math.atan2(t.ty[0], t.tx[0]);
-  ctx.save(); ctx.translate(t.xs[0], t.ys[0]); ctx.rotate(a0);
-  const sq = ROAD / 8;
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) {
-    ctx.fillStyle = (i + j) % 2 ? '#151515' : '#f2f0eb';
-    ctx.fillRect(j * sq - sq, -ROAD / 2 + i * sq, sq, sq);
+  // Each name drifts to its place, measured from its car so that it keeps up,
+  // and those that touch push each other apart.
+  for (const a of list) {
+    const g = a.g, ox = a.x - a.cx, oy = a.y - a.cy;
+    g.ox = g.ox == null ? ox : g.ox + (ox - g.ox) * ease;
+    g.oy = g.oy == null ? oy : g.oy + (oy - g.oy) * ease;
+    a.x = a.cx + g.ox; a.y = a.cy + g.oy;
   }
-  ctx.restore();
-
-  // Tyre marks.
-  if (!marks) buildMarks();
-  const mctx = marks.getContext('2d');
-  mctx.setTransform(view.s, 0, 0, view.s, view.ox, view.oy);
-  for (const c of r.cars) {
-    const fx = Math.cos(c.a), fy = Math.sin(c.a);
-    const lat = Math.abs(-c.vx * fy + c.vy * fx);
-    if (lat > 70 || (c.offroad && Math.hypot(c.vx, c.vy) > 60)) {
-      mctx.fillStyle = c.offroad ? 'rgba(120,110,95,.10)' : 'rgba(255,255,255,.06)';
-      for (const s of [-1, 1]) {
-        mctx.beginPath();
-        mctx.arc(c.x - fx * 11 - fy * s * 6, c.y - fy * 11 + fx * s * 6, 2.2, 0, 7);
-        mctx.fill();
-      }
+  for (let n = 0, hit = true; hit && n < 14; n++) {
+    hit = false;
+    for (const a of list) { // and are nudged back off the road
+      const k = (a.x - a.ix) * a.ux + (a.y - a.iy) * a.uy;
+      if (k < -1 && n < 10) { a.x -= k * a.ux * 0.35; a.y -= k * a.uy * 0.35; hit = true; }
+    }
+    for (let i = 1; i < list.length; i++) for (let j = 0; j < i; j++) {
+      const a = list[i], b = list[j], dx = a.x - b.x, dy = a.y - b.y;
+      const px = (a.g.w + b.g.w) / 2 + 3 - Math.abs(dx), py = (a.g.h + b.g.h) / 2 + 3 - Math.abs(dy);
+      if (px <= 0 || py <= 0) continue;
+      hit = true;
+      if (px < py) { const m = (dx < 0 ? -px : px) / 2; a.x += m; b.x -= m; } else { const m = (dy < 0 ? -py : py) / 2; a.y += m; b.y -= m; }
     }
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(marks, 0, 0);
-  ctx.setTransform(view.s, 0, 0, view.s, view.ox, view.oy);
-
-  // Cars.
-  for (const c of r.cars) {
-    const x = c.x + c.vx * DT * alpha, y = c.y + c.vy * DT * alpha;
-    ctx.save(); ctx.translate(x + 2, y + 3); ctx.rotate(c.a);
-    ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(ctx, -CAR.len / 2, -CAR.wid / 2, CAR.len, CAR.wid, 5); ctx.fill();
-    ctx.restore();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(c.a);
-    ctx.globalAlpha = c.connected ? 1 : 0.4;
-    ctx.fillStyle = c.color; rr(ctx, -CAR.len / 2, -CAR.wid / 2, CAR.len, CAR.wid, 5); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(ctx, 1, -CAR.wid / 2 + 3, 7, CAR.wid - 6, 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(CAR.len / 2 - 2, -CAR.wid / 2 + 2, 2, 3); ctx.fillRect(CAR.len / 2 - 2, CAR.wid / 2 - 5, 2, 3);
-    ctx.restore();
-    // Name tag.
-    ctx.font = '600 13px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    const label = c.name.toUpperCase();
-    ctx.lineWidth = 4; ctx.strokeStyle = '#f2f0eb'; ctx.strokeText(label, x, y - 20);
-    ctx.fillStyle = '#151515'; ctx.fillText(label, x, y - 20);
+  for (const a of list) {
+    const g = a.g;
+    a.x = clamp(a.x, g.w / 2 + 6, innerWidth - g.w / 2 - 6);
+    g.ox = a.x - a.cx; g.oy = a.y - a.cy;
+    g.el.style.transform = `translate(${(a.x - g.w / 2).toFixed(1)}px,${(a.y - g.h / 2).toFixed(1)}px)`;
+    g.line.style.transform = `translate(${a.cx.toFixed(1)}px,${a.cy.toFixed(1)}px) rotate(${Math.atan2(g.oy, g.ox).toFixed(3)}rad) scaleX(${Math.hypot(g.ox, g.oy).toFixed(1)})`;
+    g.el.className = g.line.className = a.c.connected ? '' : 'away';
   }
-}
-
-function rr(c, x, y, w, hh, r) {
-  c.beginPath();
-  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r);
-  c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 
 let lastBoard = '';
@@ -475,44 +452,56 @@ function updateHud() {
   const st = r.standings();
   const leader = st[0];
   const lap = leader ? Math.min(r.laps, Math.max(1, leader.lap + 1)) : 1;
-  const lapTxt = r.phase === 'done' ? 'Finish' : `Lap ${lap}<span>/${r.laps}</span>`;
-  if (hud.lap.innerHTML !== lapTxt) hud.lap.innerHTML = lapTxt;
+  const lapTxt = r.phase === 'done' ? 'Finish' : `<span>Lap</span>${lap}<span>/${r.laps}</span>`;
+  if (hud.lapTxt !== lapTxt) hud.lap.innerHTML = hud.lapTxt = lapTxt;
 
-  const sig = st.map((c) => c.id + c.finished + (c.connected ? 1 : 0)).join('|');
+  // Each driver keeps one cell, which slides along as places change.
+  const sig = st.map((c) => c.id + c.name + c.finished + (c.connected ? 1 : 0)).join('|');
   if (sig !== lastBoard) {
     lastBoard = sig;
-    hud.board.replaceChildren(...st.map((c, k) => h('li', { class: c.connected ? '' : 'away' },
-      h('span', { class: 'pos' }, String(k + 1)),
-      h('span', { class: 'swatch', style: { background: c.color } }),
-      h('span', { class: 'nm' }, c.name),
-      c.finished ? h('span', { class: 'flag' }, '◼') : null)));
+    hud.board.style.setProperty('--n', st.length);
+    st.forEach((c, k) => {
+      let cell = hud.cells.get(c.id);
+      if (!cell) {
+        cell = h('li', { style: { background: c.color, color: onColor(c.color) } }, h('span', { class: 'pos' }), h('span', { class: 'nm' }));
+        hud.cells.set(c.id, cell);
+        hud.board.append(cell);
+      }
+      cell.style.transform = `translateX(${k * 100}%)`;
+      cell.firstChild.textContent = k + 1;
+      cell.lastChild.textContent = c.name;
+      cell.className = (c.connected ? '' : 'away ') + (c.finished ? 'home' : '');
+    });
   }
 
-  let center = '';
-  if (r.phase === 'countdown') center = `<b>${Math.ceil(r.countdown)}</b>`;
-  else if (r.phase === 'racing' && r.time < 0.9) center = '<b class="go">Go</b>';
-  if (hud.center.innerHTML !== center) hud.center.innerHTML = center;
+  const n = r.phase === 'countdown' ? Math.ceil(r.countdown) : 0, go = r.phase === 'racing' && r.time < 0.9;
+  const center = n ? `<div class="lights">${[3, 2, 1].map((k) => `<i class="${n <= k ? 'on' : ''}">${n === k ? k : ''}</i>`).join('')}</div>`
+    : go ? '<div class="lights go"><i>G</i><i>O</i><i>!</i></div>' : '';
+  if (hud.centerTxt !== center) hud.center.innerHTML = hud.centerTxt = center;
 }
 
 function showResults() {
   const r = S.race;
   const st = r.standings();
   const win = st[0]?.finishTime || 0;
-  hud.results.replaceChildren(h('div', { class: 'card' },
-    h('span', { class: 'label' }, `${r.track.name} · ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`),
-    h('h2', {}, st[0] ? h('em', {}, st[0].name) : '', ' takes it.'),
-    h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Driver'), h('th', {}, 'Time'), h('th', {}, 'Best lap'))),
-      h('tbody', {}, st.map((c, k) => h('tr', {},
-        h('td', { class: 'pos' }, ordinal(k + 1)),
-        h('td', {}, h('span', { class: 'swatch', style: { background: c.color } }), c.name),
-        h('td', { class: 'num' }, c.finished ? (k === 0 ? fmtTime(c.finishTime) : '+' + fmtTime(c.finishTime - win)) : 'DNF'),
-        h('td', { class: 'num' }, fmtTime(c.best)))))),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn ghost', onclick: toLobby }, 'Lobby'),
-      h('button', { class: 'btn solid', onclick: startRace }, 'Race again')),
-    h('p', { class: 'hint' }, 'Enter to race again · Esc for the lobby'),
-  ));
+  const first = st[0], tint = first?.color || '#14161b';
+  hud.results.replaceChildren(h('div', { class: 'panel' },
+    h('div', { class: 'winner', style: { background: tint, color: onColor(tint) } },
+      h('span', {}, `${r.track.name}, ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`),
+      h('h2', {}, first ? first.name : '', h('br'), first?.finished ? 'wins' : ''),
+      h('strong', {}, win ? fmtTime(win) : '')),
+    h('div', { class: 'rest' },
+      h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Driver'), h('th', {}, 'Time'), h('th', {}, 'Best lap'))),
+        h('tbody', {}, st.map((c, k) => h('tr', {},
+          h('td', { class: 'pos' }, h('span', { style: { background: c.color, color: onColor(c.color) } }, ordinal(k + 1))),
+          h('td', { class: 'nm' }, c.name),
+          h('td', { class: 'num' }, c.finished ? (k === 0 ? fmtTime(c.finishTime) : '+' + fmtTime(c.finishTime - win)) : 'DNF'),
+          h('td', { class: 'num' }, fmtTime(c.best)))))),
+      h('div', { class: 'actions' },
+        h('p', { class: 'hint' }, 'Enter to race again, Esc for the lobby'),
+        h('button', { class: 'btn ghost', onclick: toLobby }, 'Lobby'),
+        h('button', { class: 'btn solid', onclick: startRace }, 'Race again')))));
   hud.results.classList.remove('hidden');
 }
 
@@ -521,6 +510,7 @@ function showResults() {
 let acc = 0, last = 0, lastStatus = 0, lastAwake = '', lastCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  view = swapIfSlow(view);
   const r = S.race;
   if (S.screen === 'race' && r) {
     const dt = Math.min(0.1, (now - (last || now)) / 1000);
@@ -532,7 +522,9 @@ function frame(now) {
     const count = r.phase === 'countdown' ? Math.ceil(r.countdown) : 0;
     if (count && count !== lastCount) sound.beep();
     lastCount = count;
-    draw(acc / DT);
+    const alpha = r.phase === 'racing' ? acc / DT : 0;
+    view.draw(r.cars, alpha, dt, { lamps: count ? 4 - count : r.phase === 'racing' && r.time < 3 ? 3 : 0, go: !count });
+    nameCars(r.cars, alpha, dt);
     updateHud();
     sound.drive(r);
     // Coast a car whose phone stopped talking, and grey it out if that goes on.
@@ -542,7 +534,10 @@ function frame(now) {
       if (p.conn && !p.kb && now - p.seen > 1500) zero(p.car);
     }
     if (now - lastStatus > 250) { lastStatus = now; sendStatus(); }
-  } else if (now - lastStatus > 2000) {
+  } else {
+    view.draw(grid, 0, Math.min(0.1, (now - (last || now)) / 1000));
+  }
+  if (S.screen === 'lobby' && now - lastStatus > 2000) {
     lastStatus = now;
     const who = [...S.players.values()].filter(awake).map((p) => p.token).join();
     if (who !== lastAwake) { lastAwake = who; renderLobby(); }
@@ -554,12 +549,14 @@ function frame(now) {
 function onEvent(e) {
   if (e.type === 'bump') {
     sound.bump(e.car.x, Math.min(1, e.strength / 300));
+    view.sparks(e.car.x + Math.cos(e.car.a) * 8, e.car.y + Math.sin(e.car.a) * 8, Math.min(1, e.strength / 300));
     const p = S.players.get(e.car.id);
     p?.conn?.send({ t: 'bump', s: Math.min(1, e.strength / 300) });
   } else if (e.type === 'finish' || e.type === 'lap') {
     const p = S.players.get(e.car.id);
     p?.conn?.send({ t: e.type });
     lineSound(e);
+    if (e.type === 'finish' && e.car.finishTime === S.race.firstFinish) view.confetti(e.car.x, e.car.y, [e.car.color, '#ffffff', '#ffc61a']);
   } else if (e.type === 'done') {
     sendStatus();
     showResults();
@@ -615,8 +612,10 @@ export function startHost() {
   sound.startSound();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.body.classList.add('is-tv');
+  view = openView();
   const saved = net.cleanCode(store.sget('code'));
   openRoom(saved.length === 4 ? saved : net.randomCode());
   requestAnimationFrame(frame);
+  document.fonts?.ready.then(frameShot); // the panels change size with the typeface
   addEventListener('beforeunload', () => S.link?.close());
 }
