@@ -58,7 +58,7 @@ uniform vec3 uMown[2], uWild[2];
 uniform mat4 uSunM, uSkyM;
 uniform sampler2DShadow uSunS, uSkyS;
 uniform sampler2D uField, uLamp, uNoise;
-float seen(sampler2DShadow s, mat4 m, vec3 p) { vec3 q = (m * vec4(p, 1.)).xyz * .5 + .5; return any(greaterThan(abs(q.xy - .5), vec2(.5))) ? 1. : texture(s, vec3(q.xy, q.z - .0004)); }
+float seen(sampler2DShadow s, mat4 m, vec3 p) { vec3 q = (m * vec4(p, 1.)).xyz * .5 + .5; return any(greaterThan(abs(q - .5), vec3(.5))) ? 1. : texture(s, vec3(q.xy, q.z - .0004)); }
 float n(vec2 p) { return texture(uNoise, p).r; }
 void main() {
   vec3 v = uEye - vP; float far = length(v); v /= far;
