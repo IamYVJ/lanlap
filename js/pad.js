@@ -3,6 +3,7 @@
 import { h, mount, wordmark, store, uid, cleanName, ordinal, onColor, rgb } from './ui.js';
 import * as net from './net.js';
 import { fmtTime } from './game.js';
+import * as turn from './turn.js';
 
 const P = {
   code: '', name: store.get('name', ''), token: store.get('token') || uid(),
@@ -147,8 +148,10 @@ function buildPad() {
     h('div', { class: 'bar' }, el.me, el.place, el.lap),
     h('div', { class: 'zones' }, el.steer, h('div', { class: 'pedals' }, el.gas, el.brake)),
     el.overlay);
-  mount(el.root);
+  const frame = h('div', { class: 'pad-frame' }, el.root);
+  mount(frame);
   bindPointers();
+  turn.lay(frame, el.root, () => { for (const t of roles.values()) t.p = null; });
   layout();
 }
 
@@ -173,6 +176,9 @@ function status() {
   el.place.innerHTML = s.place ? `P${s.place}<span>/${s.n}</span>` : '';
   el.lap.textContent = s.lap ? `Lap ${s.lap}/${s.laps}` : '';
   el.root.dataset.ph = s.ph;
+  // From the countdown to this player's finish, nothing turns the controls round.
+  if (s.ph === 'racing' || s.ph === 'countdown') turn.freeze(!s.fin);
+  else if (s.ph === 'lobby' || s.ph === 'done') turn.freeze(false);
 
   // Updates arrive several times a second. Leave a card that hasn't changed
   // alone, or its button is swapped out from under a tap.
@@ -229,8 +235,17 @@ function sensRow() {
       type: 'range', min: 0, max: 100, step: 1, value: P.sens, class: 'sens-input',
       'aria-label': 'Tilt sensitivity',
       oninput: (e) => { P.sens = clampSens(e.target.value); store.set('tiltSens', P.sens); sensLabel(); },
-      onpointerdown: () => { sensHeld = true; },
+      onpointerdown: (e) => { sensHeld = true; slide(e); },
+      onpointermove: (e) => { if (sensHeld) slide(e); },
     });
+    // On a turned page not every browser slides a slider the right way, so do it here.
+    const slide = (e) => {
+      const by = turn.turnedBy(), b = el.sensInput.getBoundingClientRect();
+      if (!by) return;
+      const from = by === 90 ? b.top : by === 180 ? -b.right : -b.bottom, w = by === 180 ? b.width : b.height;
+      el.sensInput.value = 100 * (turn.along(e) - from - 15) / (w - 30);
+      el.sensInput.dispatchEvent(new Event('input'));
+    };
     el.sensVal = h('span', {});
     el.sens = h('div', { class: 'sens' },
       h('div', { class: 'sens-head' }, h('span', {}, 'Sensitivity'), el.sensVal),
@@ -258,13 +273,13 @@ function send(m) { P.conn?.send(m); }
 
 // ------------------------------------------------------------------ input ---
 
-const roles = new Map(); // pointerId -> { role, x0 }
+const roles = new Map(); // pointerId -> { role, v, p }: what it does, how far it steers, where it last was
 
 function bindPointers() {
   const down = (role) => (e) => {
     e.preventDefault();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    roles.set(e.pointerId, { role, x0: e.clientX });
+    roles.set(e.pointerId, { role, v: 0, p: turn.along(e), x0: turn.along(e) });
     apply();
   };
   el.steer.addEventListener('pointerdown', (e) => { if (e.target.closest('.chip')) return; down('steer')(e); });
@@ -274,8 +289,11 @@ function bindPointers() {
     const r = roles.get(e.pointerId);
     if (!r) return;
     if (r.role === 'steer') {
-      const span = Math.max(60, el.steer.clientWidth * 0.28);
-      r.v = Math.max(-1, Math.min(1, (e.clientX - r.x0) / span));
+      const span = Math.max(60, el.steer.clientWidth * 0.28), p = turn.along(e);
+      // The page has turned under the thumb: carry on from the same steering.
+      if (r.p == null || Math.abs(p - r.p) > 150) r.x0 = p - r.v * span;
+      r.p = p;
+      r.v = Math.max(-1, Math.min(1, (p - r.x0) / span));
       apply();
     }
   };
@@ -287,7 +305,7 @@ function bindPointers() {
     z.addEventListener('lostpointercapture', up);
   }
   // Stop iOS from treating a long press as text selection or a scroll.
-  el.root.addEventListener('touchstart', (e) => { if (!e.target.closest('button, input')) e.preventDefault(); }, { passive: false });
+  el.root.addEventListener('touchstart', (e) => { if (!e.target.closest(turn.turnedBy() ? 'button' : 'button, input')) e.preventDefault(); }, { passive: false });
   el.root.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
@@ -310,7 +328,7 @@ function apply() {
 }
 
 // Tilt steering: turn the phone like a wheel. We read gravity, rotate it into
-// screen coordinates, and take the roll angle: level is straight ahead, and
+// the controls' own coordinates, and take the roll angle: level is straight ahead, and
 // how far the phone leans back or forward does not matter.
 // Lean for full lock comes from the sensitivity slider: 0 is 45°, 100 is 11°, 50 is 28° (the old fixed value).
 const tiltFull = () => (45 - P.sens * 0.34) * Math.PI / 180;
@@ -351,10 +369,6 @@ function tiltFailed(why) {
   if (P.st.ph === 'lobby') status();
 }
 
-// Which way the browser has turned the page, in degrees. window.orientation comes
-// first: iOS 16.4 gives screen.orientation.angle the wrong way round.
-const screenAngle = () => (((window.orientation ?? screen.orientation?.angle ?? 0) % 360) + 360) % 360;
-
 // Android reports gravity as pointing up and iOS as pointing down. Both agree on
 // beta and gamma, so work out "up" from those, on the phone's own axes, and see
 // which way gravity is given. The screen plays no part in it, so turning the
@@ -378,10 +392,11 @@ function onMotion(e) {
   const g = e.accelerationIncludingGravity;
   if (!g || g.x == null || g.y == null) return;
   checkSign(g);
-  const th = (screenAngle() * Math.PI) / 180;
+  const th = (turn.sheetAngle() * Math.PI) / 180;
   const sx = g.x * Math.cos(th) - g.y * Math.sin(th);
   const sy = g.x * Math.sin(th) + g.y * Math.cos(th);
   const sz = g.z || 0;
+  turn.gravity(sy * tiltSign);
   tiltSeen++;
   const roll = Math.atan2(-sx * tiltSign, Math.hypot(sy, sz));
   const mag = Math.max(0, Math.abs(roll) - TILT_DEAD) / (tiltFull() - TILT_DEAD);
@@ -407,7 +422,7 @@ setInterval(() => {
 function goFull() {
   const d = document.documentElement;
   if (matchMedia('(pointer: coarse)').matches && d.requestFullscreen && !document.fullscreenElement) {
-    d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+    d.requestFullscreen({ navigationUI: 'hide' }).then(turn.lock).catch(() => {});
   }
   keepAwake();
 }
