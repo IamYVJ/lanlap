@@ -78,7 +78,7 @@ function onConn(conn) {
 function onMsg(conn, m) {
   if (!m || typeof m !== 'object') return;
   const p = [...S.players.values()].find((x) => x.conn === conn);
-  if (p) p.seen = performance.now();
+  if (p) p.seen = p.heard = performance.now();
   switch (m.t) {
     case 'hello': return hello(conn, m);
     case 'in':
@@ -104,17 +104,15 @@ function hello(conn, m) {
   const name = cleanName(m.name) || 'Driver';
   let p = S.players.get(token);
   if (!p) {
-    if (humans().length + bots().length >= MAX) {
-      // Make room by dropping a bot before refusing a person.
-      const b = bots().pop();
-      if (b && S.screen === 'lobby') S.players.delete(b.token);
-      else { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
-    }
-    p = { token, name, color: freeColor(), conn, car: null, seen: performance.now() };
+    // Make room by dropping a bot, or someone whose phone has gone, before refusing a person.
+    const out = S.players.size >= MAX ? bots().pop() || humans().find(gone) : null;
+    if (S.players.size >= MAX && !out) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
+    if (out) S.players.delete(out.token);
+    p = { token, name, color: freeColor(), conn, car: null, seen: performance.now(), heard: performance.now() };
     S.players.set(token, p);
     store.sset('joined', S.code);
     sound.join();
-    if (S.screen === 'race' && S.race) joinMidRace(p);
+    if (S.screen === 'race' && S.race) { if (out) takeOver(p, out.car); else joinMidRace(p); }
   } else {
     const old = p.conn;
     // The same phone in a second tab. Tell the first to stop, or each would keep taking the car from the other.
@@ -128,6 +126,7 @@ function hello(conn, m) {
 
 // Phones check in at least every 2 s, so a longer silence means locked or gone.
 const awake = (p) => p.bot || p.kb || (!!p.conn && performance.now() - p.seen < 6000);
+const gone = (p) => !p.bot && !p.kb && !awake(p) && performance.now() - p.heard > 15000;
 function lead() { return humans().find((p) => !p.kb && awake(p)) || null; }
 function humans() { return [...S.players.values()].filter((p) => !p.bot); }
 function bots() { return [...S.players.values()].filter((p) => p.bot); }
@@ -223,6 +222,20 @@ function joinMidRace(p) {
   p.car.x = t.xs[i]; p.car.y = t.ys[i]; p.car.a = Math.atan2(t.ty[i], t.tx[i]); p.car.idx = i;
   p.car.lapStart = r.time;
   r.cars.push(p.car);
+}
+
+// Someone who joins a full race gets the car of a bot, or of a phone that has gone.
+function takeOver(p, car) {
+  const r = S.race;
+  if (!car || car.finished || r.phase === 'done') {
+    r.cars = r.cars.filter((c) => c !== car);
+    joinMidRace(p);
+  } else {
+    Object.assign(car, { id: p.token, name: p.name, color: p.color, bot: false, skill: 1, connected: true });
+    zero(car);
+    p.car = car;
+  }
+  if (r.phase !== 'done') renderRace(); // names and places are written afresh
 }
 
 function toLobby() {
