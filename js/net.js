@@ -11,6 +11,8 @@
 // join(code, { open(conn), error(err) })            -> { close() }
 // conn: { id, send(msg), close(), onData, onClose }
 
+import { uid } from './ui.js';
+
 export const PREFIX = 'lanlap-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -42,6 +44,8 @@ function makeConn(id, sendFn, closeFn) {
 
 // ---------------------------------------------------------------- PeerJS ---
 
+const BROKER_WAIT = 8000; // how long the broker gets to answer
+
 // PeerJS ships with the site, but a flaky connection can still lose the file.
 function missing(h) {
   if (typeof Peer !== 'undefined') return null;
@@ -53,8 +57,9 @@ function peerHost(code, h) {
   const none = missing(h);
   if (none) return none;
   let dead = false, wasOpen = false, tries = 0;
+  const first = setTimeout(() => { if (!dead && !wasOpen) h.error?.({ type: 'broker' }); }, BROKER_WAIT);
   const peer = new Peer(PREFIX + code, { debug: 0 });
-  peer.on('open', () => { wasOpen = true; tries = 0; h.open?.(); });
+  peer.on('open', () => { clearTimeout(first); wasOpen = true; tries = 0; h.open?.(); });
   peer.on('connection', (dc) => {
     const conn = makeConn(dc.peer, (m) => dc.send(m), () => dc.close());
     dc.on('open', () => h.join?.(conn));
@@ -73,17 +78,21 @@ function peerHost(code, h) {
     }, Math.min(15000, 1000 * 2 ** tries++));
   });
   peer.on('error', (e) => { if (!dead && !wasOpen) h.error?.(e); });
-  return { close() { dead = true; try { peer.destroy(); } catch { /* ignore */ } } };
+  return { close() { dead = true; clearTimeout(first); try { peer.destroy(); } catch { /* ignore */ } } };
 }
 
 function peerJoin(code, h) {
   const none = missing(h);
   if (none) return none;
-  let dead = false, live = false, timer = 0;
+  let dead = false, live = false;
+  // The broker may accept the call and then say nothing, so don't wait for ever.
+  let timer = setTimeout(() => { if (!dead && !live) h.error?.({ type: 'broker' }); }, BROKER_WAIT);
   // The broker found the TV but no direct link opened, as on guest Wi-Fi.
   const noRoute = () => { clearTimeout(timer); if (!dead && !live) h.error?.({ type: 'no-route' }); };
-  const peer = new Peer({ debug: 0 });
+  // Bring an id of our own: without one, PeerJS has to ask the broker for it first.
+  const peer = new Peer(PREFIX + 'phone-' + uid(), { debug: 0 });
   peer.on('open', () => {
+    clearTimeout(timer);
     const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
     const conn = makeConn(peer.id, (m) => dc.send(m), () => dc.close());
     timer = setTimeout(noRoute, 20000);
