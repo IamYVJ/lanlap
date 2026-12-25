@@ -90,7 +90,7 @@ The phone says which step failed and keeps trying:
 
 The last one is up to the network: both must be on the same one, and guest Wi-Fi, some office and hotel Wi-Fi, and VPNs keep devices apart. There is no relay to fall back on, because PeerJS closed its free ones. Browsers also hide a phone's address on the Wi-Fi behind a made-up name that some routers don't pass on. **Allow and try again** gets round that: a page that may use the microphone may give the address itself. LanLap switches the microphone off at once. A phone's hotspot, with the screen on it, is another way out.
 
-The TV checks its own line to the broker every 15 seconds and renews it when it has died. It keeps its code when refreshed. In a full race, a newcomer takes over the car of a bot, or of a phone that has been gone for 15 seconds.
+The TV renews its line to the broker once a minute, and at once when it wakes or comes back online, because a dead line can go unnoticed. It keeps its code when refreshed. In a full race, a newcomer takes over the car of a bot, or of a phone that has been gone for 15 seconds.
 
 For development, add `?net=local` to the address to use same-browser tabs instead of PeerJS (open `?tv&net=local` in one tab and the join link in another).
 
