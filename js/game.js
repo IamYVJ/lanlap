@@ -22,7 +22,7 @@ export function makeCar(id, name, color, bot = false) {
     idx: 0, lap: -1, maxLap: 0, passedHalf: true,
     lapStart: 0, lastLap: 0, best: 0,
     finished: false, finishTime: 0, place: 0,
-    offroad: false, bump: 0, connected: true,
+    offroad: false, back: false, bump: 0, connected: true,
     skill: bot ? 0.9 + Math.random() * 0.08 : 1,
     lane: (Math.random() - 0.5) * 30,
   };
@@ -50,7 +50,7 @@ export class Race {
       c.x = t.xs[i] + nx * side * 18;
       c.y = t.ys[i] + ny * side * 18;
       c.a = Math.atan2(t.ty[i], t.tx[i]);
-      c.vx = c.vy = c.spin = 0;
+      c.vx = c.vy = c.spin = 0; c.back = false;
       c.idx = i; c.lap = -1; c.maxLap = 0; c.passedHalf = true;
       c.lapStart = 0; c.lastLap = 0; c.best = 0;
       c.finished = false; c.finishTime = 0; c.place = 0;
@@ -114,7 +114,10 @@ export class Race {
     // Steering scales up with speed, then eases off a little at the top end.
     const sp = Math.abs(fwd);
     const authority = Math.min(1, sp / 120) * (1 - 0.35 * Math.min(1, sp / P.vmax));
-    c.spin = steer * P.turn * authority * Math.sign(fwd || 1);
+    // Backing up swaps the turn, as in a real car, but only when the driver means
+    // to back up. A car knocked backwards with a foot on Go turns the way it's asked.
+    if (fwd >= 0 || gas > 0) c.back = false; else if (brake > 0) c.back = true;
+    c.spin = steer * P.turn * authority * (c.back ? -1 : 1);
     c.a += c.spin * dt;
     // Tyres bleed off sideways slip.
     lat *= Math.exp(-(c.offroad ? P.gripGrass : P.grip) * dt);
