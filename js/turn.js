@@ -48,6 +48,7 @@ function place() {
     : by === 270 ? `translateY(${h}px) rotate(-90deg)` : '';
   s.dataset.by = by;
   s.classList.toggle('short', (side ? w : h) <= 460);
+  s.classList.toggle('narrow', (side ? h : w) < 600);
   s.classList.toggle('tall', !side && tall);
   T.by = by;
   clearTimeout(T.timer);

@@ -274,7 +274,12 @@ h1, h2, .wordmark, .code, .code-input, .lapbig, .pedal, .place, .count, .bigplac
 .me { font-weight: 800; font-size: 20px; overflow: hidden; white-space: nowrap; }
 .place { font-size: 32px; }
 .place span { font-size: 18px; font-stretch: 100%; opacity: .75; }
-.lap { text-align: right; }
+.end { display: flex; align-items: center; justify-content: flex-end; gap: 14px; white-space: nowrap; }
+.full { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(var(--on-rgb), .18); font-weight: 700; font-size: 14px; }
+.full svg, .guide svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pad-form .foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.pad-form .full { background: var(--soft); flex: none; }
+.pad.narrow:is([data-ph="racing"], [data-ph="countdown"], [data-ph="done"]) .full span { display: none; }
 .zones { flex: 1; display: grid; grid-template-columns: 1.2fr 1fr; min-height: 0; padding: 0 4px 4px; }
 .zone { position: relative; display: grid; place-items: center; touch-action: none; }
 .zone::before { content: ""; position: absolute; inset: 4px; border-radius: 24px; background: rgba(var(--on-rgb), .14); transition: background .1s; }
@@ -326,6 +331,23 @@ h1, h2, .wordmark, .code, .code-input, .lapbig, .pedal, .place, .count, .bigplac
 .pad.short .overlay { padding: 10px max(24px, var(--r)) 10px max(24px, var(--l)); }
 .pad.short .overlay .card { width: min(640px, 100%); gap: 12px; }
 .pad.short .overlay h2 { font-size: clamp(26px, 8vmin, 40px); }
+.pad.short.narrow .overlay .card { gap: 9px; }
+.pad.short.narrow.tilt-mode .overlay :is(.meta, .hint.small) { display: none; }
+.pad.short.narrow .opts { gap: 8px 28px; }
+.pad.short.narrow .btn.wide { height: 50px; }
+/* How to get full screen on an iPhone. */
+.guide { position: absolute; inset: 0; z-index: 5; display: grid; align-content: safe center; justify-items: center; overflow-y: auto; background: var(--paper); color: var(--ink); padding: calc(20px + var(--t, 0px)) max(24px, var(--r, 0px)) calc(20px + var(--b, 0px)) max(24px, var(--l, 0px)); }
+.pad-form .guide { position: fixed; max-width: none; }
+.guide .card { width: min(620px, 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.guide h2 { font-size: clamp(24px, 7vmin, 34px); }
+.guide ol { list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 10px; }
+.guide li { counter-increment: n; display: flex; gap: 12px; }
+.guide li::before { content: counter(n); flex: none; width: 26px; height: 26px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 800; font-size: 14px; display: grid; place-items: center; }
+.guide li svg { vertical-align: -4px; }
+.pad.short .guide { padding-top: calc(10px + var(--t)); padding-bottom: calc(10px + var(--b)); }
+.pad.short .guide .card { gap: 9px; } .pad.short .guide ol { gap: 7px; } .pad.short .guide .btn { height: 44px; }
+.pad.short .guide { font-size: 15px; line-height: 1.35; }
+
 /* Tilt mode: tilt bar on top, reverse left, go right. */
 .pad.tilt-mode .zones { grid-template-columns: 1fr; grid-template-rows: 72px 1fr; }
 .pad.tilt-mode .steer { pointer-events: none; }

@@ -4,6 +4,7 @@ import { h, mount, wordmark, store, uid, cleanName, ordinal, onColor, rgb } from
 import * as net from './net.js';
 import { fmtTime } from './game.js';
 import * as turn from './turn.js';
+import { goFull, fullButton } from './full.js';
 
 const P = {
   code: '', name: store.get('name', ''), token: store.get('token') || uid(),
@@ -43,7 +44,7 @@ function form(err = '') {
     P.code = c; P.name = n;
     P.joined = true; P.everConnected = false; P.noRoute = false; P.misses = 0; P.retry = 0;
     store.set('name', n);
-    goFull();
+    goFull(); keepAwake();
     buildPad(); // tilt updates the pad's labels, so it has to exist first
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
     connect();
@@ -55,7 +56,7 @@ function form(err = '') {
       h('label', {}, 'Name'), name,
       err ? h('p', { class: 'err' }, err) : null,
       h('button', { class: 'btn solid wide', onclick: submit }, 'Take the wheel')),
-    h('p', { class: 'hint' }, 'The code is on the big screen.'),
+    h('div', { class: 'foot' }, h('p', { class: 'hint' }, 'The code is on the big screen.'), fullButton(() => net.cleanCode(code.value))),
   ));
   (P.code.length === 4 ? name : code).focus();
 }
@@ -145,7 +146,7 @@ function buildPad() {
   el.me = h('div', { class: 'me' });
   el.overlay = h('div', { class: 'overlay' });
   el.root = h('section', { class: 'pad' },
-    h('div', { class: 'bar' }, el.me, el.place, el.lap),
+    h('div', { class: 'bar' }, el.me, el.place, h('div', { class: 'end' }, el.lap, fullButton(() => P.code))),
     h('div', { class: 'zones' }, el.steer, h('div', { class: 'pedals' }, el.gas, el.brake)),
     el.overlay);
   const frame = h('div', { class: 'pad-frame' }, el.root);
@@ -417,15 +418,7 @@ setInterval(() => {
   } else if (now - P.sentAt > 2000) { P.sentAt = now; send({ t: 'ping' }); }
 }, 33);
 
-// ------------------------------------------------------- screen and power ---
-
-function goFull() {
-  const d = document.documentElement;
-  if (matchMedia('(pointer: coarse)').matches && d.requestFullscreen && !document.fullscreenElement) {
-    d.requestFullscreen({ navigationUI: 'hide' }).then(turn.lock).catch(() => {});
-  }
-  keepAwake();
-}
+// ----------------------------------------------------------------- power ---
 
 async function keepAwake() {
   try { P.wake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed */ }
