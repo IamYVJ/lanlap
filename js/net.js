@@ -56,10 +56,14 @@ function missing(h) {
 function peerHost(code, h) {
   const none = missing(h);
   if (none) return none;
-  let dead = false, wasOpen = false, tries = 0;
+  const self = PREFIX + code;
+  let dead = false, wasOpen = false, up = false, tries = 0, again = 0, calling = 0;
+  let asked = 0, echoes = false, mute = false, since = performance.now(), beat = since;
   const first = setTimeout(() => { if (!dead && !wasOpen) h.error?.({ type: 'broker' }); }, BROKER_WAIT);
-  const peer = new Peer(PREFIX + code, { debug: 0 });
-  peer.on('open', () => { clearTimeout(first); wasOpen = true; tries = 0; h.open?.(); });
+  const peer = new Peer(self, { debug: 0 });
+
+  const online = () => { clearTimeout(first); asked = 0; tries = 0; if (up) return; up = wasOpen = true; h.open?.(); };
+  peer.on('open', () => { online(); ask(); });
   peer.on('connection', (dc) => {
     const conn = makeConn(dc.peer, (m) => dc.send(m), () => dc.close());
     dc.on('open', () => h.join?.(conn));
@@ -67,18 +71,68 @@ function peerHost(code, h) {
     dc.on('close', () => conn._closed());
     dc.on('error', () => conn._closed());
   });
+
+  // Is our line to the broker alive? After a sleep, a change of network or a
+  // router's timeout it can be dead with nobody told: the room looks open here
+  // while phones hear that there is no such race. So we send ourselves a note
+  // by way of the broker. If it doesn't come back, the line goes down and up
+  // again. A broker that has never passed on a note is not judged by it, and one
+  // that objects gets no more of them.
+  const ask = (patience = 6000) => {
+    if (dead || mute || peer.disconnected) return;
+    const now = performance.now();
+    asked = Math.min(asked || Infinity, now + patience); // the note is due back by then
+    since = now;
+    peer.socket.send({ type: 'CANDIDATE', dst: self, payload: { echo: 1 } });
+  };
+  peer.socket.on('message', (m) => { if (m.src === self && m.payload?.echo) { echoes = true; online(); } });
+  const drop = () => { asked = 0; try { peer.disconnect(); } catch { /* destroyed meanwhile */ } };
+  const tick = setInterval(() => {
+    const now = performance.now(), slept = now - beat > 8000;
+    beat = now;
+    if (!wasOpen || peer.disconnected) return;
+    if (slept) { asked = 0; ask(3000); } else if (!up) {
+      // A broker still holding our old line takes us back without a word, so ask.
+      if (now > calling + BROKER_WAIT) drop(); else ask(BROKER_WAIT);
+    } else if (asked && now > asked) { if (echoes) drop(); else asked = 0; } else if (now - since > 15000) ask();
+  }, 1000);
+
   // Losing the broker does not touch the phones already connected, so keep them
   // and go back for the same id in the background, waiting longer each time.
+  const call = () => {
+    clearTimeout(again);
+    if (dead || peer.destroyed || !peer.disconnected) return;
+    calling = performance.now();
+    try { peer.reconnect(); } catch { /* destroyed meanwhile */ }
+  };
   peer.on('disconnected', () => {
+    asked = 0;
     if (dead || !wasOpen) return;
-    h.down?.();
-    setTimeout(() => {
-      if (dead || peer.destroyed || !peer.disconnected) return;
-      try { peer.reconnect(); } catch { /* destroyed meanwhile */ }
-    }, Math.min(15000, 1000 * 2 ** tries++));
+    if (up) { up = false; h.down?.(); }
+    clearTimeout(again);
+    again = setTimeout(call, Math.min(4000, 500 * 2 ** tries++));
   });
-  peer.on('error', (e) => { if (!dead && !wasOpen) h.error?.(e); });
-  return { close() { dead = true; clearTimeout(first); try { peer.destroy(); } catch { /* ignore */ } } };
+  peer.on('error', (e) => {
+    if (e.type === 'server-error' && asked && !echoes) mute = true;
+    if (!dead && !wasOpen) h.error?.(e);
+  });
+
+  // The network is back, or someone woke the screen: don't sit out the wait.
+  const wake = () => {
+    if (dead || !wasOpen || document.visibilityState === 'hidden') return;
+    if (peer.disconnected) { tries = 0; call(); } else ask(3000);
+  };
+  addEventListener('online', wake);
+  document.addEventListener('visibilitychange', wake);
+  return {
+    close() {
+      dead = true;
+      clearTimeout(first); clearTimeout(again); clearInterval(tick);
+      removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+      try { peer.destroy(); } catch { /* ignore */ }
+    },
+  };
 }
 
 function peerJoin(code, h) {
