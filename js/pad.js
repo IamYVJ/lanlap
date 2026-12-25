@@ -189,7 +189,7 @@ function status() {
   // Updates arrive several times a second. Leave a card that hasn't changed
   // alone, or its button is swapped out from under a tap.
   const card = JSON.stringify([s.ph, s.fin, s.fin && [s.place, s.time], s.ph !== 'racing' && s.best, s.lead, s.cd,
-    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.why, navigator.onLine, P.retry > 2]);
+    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.why, P.shown, navigator.onLine, P.retry > 2]);
   if (el.overlay.dataset.card === card) return;
   el.overlay.dataset.card = card;
 
@@ -239,11 +239,31 @@ function finding(again) {
       : P.why === 'no-answer' ? ['The screen isn’t answering.', 'Check that LanLap is open on it, and that it’s awake and online. Still trying…']
       : P.why === 'no-route' ? ['Can’t reach the screen.', navigator.connection?.type === 'cellular'
         ? 'This phone is on mobile data. Join the same Wi-Fi as the screen. Still trying…'
-        : 'Use the same Wi-Fi as the screen, not a guest network, and turn off any VPN.' + (iosApp ? ' If it still fails, open this page in Safari.' : '') + ' Still trying…']
+        : P.shown ? 'This Wi-Fi seems to keep devices apart. Try another one, or put the screen on a phone’s hotspot. Still trying…'
+          : 'Use the same Wi-Fi as the screen, not a guest network, and turn off any VPN.' + (iosApp ? ' If it still fails, open this page in Safari.' : '') + ' Still trying…']
       : ['Can’t get online.', 'LanLap needs the internet for a moment to find the screen. Check this phone’s connection. Still trying…'];
   const card = msg(...say);
+  if (P.why === 'no-route' && !P.shown && navigator.connection?.type !== 'cellular' && navigator.mediaDevices?.getUserMedia) {
+    card.append(
+      h('p', { class: 'hint small' }, 'Same Wi-Fi already? Then the router may hide phones from the screen. If you allow the microphone, this phone may give the screen its address. LanLap doesn’t listen, and turns it off at once.'),
+      h('button', { class: 'btn solid', onclick: showAddress }, 'Allow and try again'));
+  }
   if (P.why && !(again && P.retry <= 2)) card.append(h('button', { class: 'btn ghost', onclick: () => leave('') }, 'Change code'));
   return card;
+}
+
+// Browsers hide a phone's address on the Wi-Fi behind a made-up name, and some
+// routers don't pass such names on. A page that has been allowed the microphone
+// gets to give the address itself, so as a last resort we ask for that. Nothing
+// is recorded or sent: the microphone is switched off as soon as it is allowed.
+async function showAddress() {
+  try {
+    for (const t of (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks()) t.stop();
+  } catch { /* refused: the advice changes, and we go on trying as before */ }
+  P.shown = true;
+  if (!P.joined || P.conn) return;
+  clearTimeout(retryTimer); retryTimer = 0;
+  connect();
 }
 
 // Tilt sensitivity: how far you lean the phone for full lock. Built once and
