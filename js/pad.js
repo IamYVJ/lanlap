@@ -12,7 +12,7 @@ const P = {
   st: { ph: 'connecting' },
   steer: 0, gas: 0, brake: 0, tilt: false, tiltSteer: 0, wantTilt: !!store.get('tilt', false),
   sens: clampSens(store.get('tiltSens', 50)),
-  sent: '', sentAt: 0, wake: null,
+  sent: '', sentAt: 0, heard: 0, beat: 0, wake: null,
 };
 store.set('token', P.token);
 if (net.transport === 'local') {
@@ -81,8 +81,8 @@ function connect() {
   P.link?.close();
   P.link = net.join(P.code, {
     open: (conn) => {
-      P.conn = conn; P.everConnected = true; P.noRoute = false; P.misses = 0; P.retry = 0;
-      conn.onData = onMsg;
+      P.conn = conn; P.heard = performance.now(); P.everConnected = true; P.noRoute = false; P.misses = 0; P.retry = 0;
+      conn.onData = (m) => { if (P.conn === conn) onMsg(m); };
       conn.onClose = () => { if (P.conn === conn) { P.conn = null; lost(); } };
       conn.send({ t: 'hello', token: P.token, name: P.name });
     },
@@ -109,6 +109,7 @@ function lost() {
 
 function onMsg(m) {
   if (!m || typeof m !== 'object') return;
+  P.heard = performance.now();
   switch (m.t) {
     case 'hi': P.name = m.name; break;
     case 'st': {
@@ -408,9 +409,17 @@ function onMotion(e) {
 
 // Stream input to the TV.
 setInterval(() => {
+  const now = performance.now(), slept = now - P.beat > 2000;
+  P.beat = now;
   if (!P.conn) return;
+  // The TV speaks at least every 2 s. A link that has died says nothing at all,
+  // and the browser can take a minute to call it dead, so after 7 s of silence
+  // start another. A phone that has just woken gives the TV 3 s to speak up.
+  if (slept) P.heard = Math.max(P.heard, now - 4000);
+  const quiet = now - P.heard;
+  if (quiet > 7000) { P.conn.close(); return; }
+  if (quiet > 2500 && now - P.sentAt > 800) { P.sentAt = now; send({ t: 'ping' }); return; }
   const ph = P.st.ph;
-  const now = performance.now();
   if (ph === 'racing' || ph === 'countdown') {
     const m = { t: 'in', s: Math.round(P.steer * 100) / 100, g: P.gas, b: P.brake };
     const k = m.s + ',' + m.g + ',' + m.b;
@@ -426,7 +435,7 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && P.joined) {
     keepAwake();
-    if (!P.conn && !retryTimer) connect();
+    if (!P.conn) { clearTimeout(retryTimer); retryTimer = 0; connect(); }
   }
 });
 
