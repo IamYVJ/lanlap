@@ -42,7 +42,7 @@ function form(err = '') {
     if (c.length !== 4) { code.focus(); return; }
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
-    P.joined = true; P.everConnected = false; P.why = ''; P.misses = 0; P.retry = 0;
+    P.joined = true; P.everConnected = false; P.why = ''; P.misses = 0; P.retry = 0; P.since = performance.now();
     store.set('name', n); store.set('room', { code: c, at: Date.now() });
     goFull(); keepAwake();
     buildPad(); // tilt updates the pad's labels, so it has to exist first
@@ -87,7 +87,9 @@ function connect() {
       conn.send({ t: 'hello', token: P.token, name: P.name });
     },
     error: (e) => {
-      if (e?.type === 'peer-unavailable' && !P.everConnected && ++P.misses >= 3) {
+      // The broker says at once that a code is unknown, even while the TV is
+      // only renewing its line or being refreshed, so give it 15 s.
+      if (e?.type === 'peer-unavailable' && !P.everConnected && ++P.misses >= 3 && performance.now() - P.since > 15000) {
         store.set('room', null); // so it isn't offered again from the Home Screen
         leave(`No race found for ${P.code}. Check the code on the screen: it changes when LanLap is opened afresh.`);
         document.querySelector('.code-input').select();
