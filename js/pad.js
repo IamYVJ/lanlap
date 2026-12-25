@@ -315,8 +315,9 @@ function apply() {
 // Lean for full lock comes from the sensitivity slider: 0 is 45°, 100 is 11°, 50 is 28° (the old fixed value).
 const tiltFull = () => (45 - P.sens * 0.34) * Math.PI / 180;
 const TILT_DEAD = 1.5 * Math.PI / 180; // ignore hand tremor around level
-let tiltSign = 0, tiltSure = false, tiltSeen = 0, tiltBound = false, tiltCheck = 0;
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let tiltSign = 0, tiltVotes = 0, tiltSeen = 0, tiltBound = false, tiltCheck = 0, up = null;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  || !!globalThis.CSS?.supports?.('-webkit-touch-callout', 'none');
 
 async function setTilt(on) {
   if (on === P.tilt) { if (P.st.ph === 'lobby') status(); return; }
@@ -329,8 +330,8 @@ async function setTilt(on) {
       }
     } catch { return tiltFailed('Allow motion'); }
     if (!('DeviceMotionEvent' in globalThis)) return tiltFailed('No sensor');
-    if (!tiltBound) { addEventListener('devicemotion', onMotion); tiltBound = true; }
-    tiltSign = 0; tiltSure = false; tiltSeen = 0; P.tiltSteer = 0;
+    if (!tiltBound) { addEventListener('devicemotion', onMotion); addEventListener('deviceorientation', onOrient); tiltBound = true; }
+    tiltSign = IOS ? -1 : 1; tiltVotes = 0; tiltSeen = 0; up = null; P.tiltSteer = 0;
     clearTimeout(tiltCheck);
     tiltCheck = setTimeout(() => { if (P.tilt && !tiltSeen) tiltFailed('No sensor'); }, 1500);
   }
@@ -350,21 +351,37 @@ function tiltFailed(why) {
   if (P.st.ph === 'lobby') status();
 }
 
+// Which way the browser has turned the page, in degrees. window.orientation comes
+// first: iOS 16.4 gives screen.orientation.angle the wrong way round.
+const screenAngle = () => (((window.orientation ?? screen.orientation?.angle ?? 0) % 360) + 360) % 360;
+
+// Android reports gravity as pointing up and iOS as pointing down. Both agree on
+// beta and gamma, so work out "up" from those, on the phone's own axes, and see
+// which way gravity is given. The screen plays no part in it, so turning the
+// phone, or the page lagging behind, can't swap left and right.
+function onOrient(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180;
+  up = [-Math.cos(b) * Math.sin(c), Math.sin(b), Math.cos(b) * Math.cos(c)];
+}
+
+function checkSign(g) {
+  if (!up) return;
+  const z = g.z || 0, dot = (g.x * up[0] + g.y * up[1] + z * up[2]) / (Math.hypot(g.x, g.y, z) || 1);
+  if (Math.abs(dot) < 0.7) return; // being shaken
+  if (Math.sign(dot) === tiltSign) tiltVotes = 0;
+  else if (++tiltVotes >= 6) { tiltSign = Math.sign(dot); tiltVotes = 0; }
+}
+
 function onMotion(e) {
   if (!P.tilt) return;
   const g = e.accelerationIncludingGravity;
   if (!g || g.x == null || g.y == null) return;
-  const th = ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180;
+  checkSign(g);
+  const th = (screenAngle() * Math.PI) / 180;
   const sx = g.x * Math.cos(th) - g.y * Math.sin(th);
   const sy = g.x * Math.sin(th) + g.y * Math.cos(th);
   const sz = g.z || 0;
-  if (!tiltSure) {
-    // Android reports gravity as pointing up and iOS as pointing down. Held
-    // upright, "up" lies toward the top of the screen, so the sign of sy settles
-    // which one we have. Held flat, face up or face down, it can't: go by the
-    // kind of phone until it is held upright.
-    if (Math.abs(sy) > 5 && Math.abs(sy) > Math.abs(sz)) { tiltSign = sy > 0 ? 1 : -1; tiltSure = true; } else tiltSign = IOS ? -1 : 1;
-  }
   tiltSeen++;
   const roll = Math.atan2(-sx * tiltSign, Math.hypot(sy, sz));
   const mag = Math.max(0, Math.abs(roll) - TILT_DEAD) / (tiltFull() - TILT_DEAD);
