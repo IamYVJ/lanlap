@@ -32,6 +32,10 @@ In first person:
 | Go | Accelerate. |
 | Brake | Brake, then reverse when stopped. |
 
+The controls always lie sideways, whichever way the phone is turned and whatever its rotation setting. In the lobby they follow the way you hold the phone; from the countdown to your finish nothing turns them round. On an iPhone the browser may still play its own short turning animation; Rotation Lock stops that.
+
+**Full screen.** Android goes full screen when you join, and the button in the corner leaves it or goes back. iPhone browsers can't do that for a web page, so there the button shows how to add LanLap to the Home Screen. Opened from its icon, LanLap has no browser bars: type the room code from the big screen and drive.
+
 Phones buzz on bumps, laps and the finish (Android). Both the phones and the big screen are kept awake.
 
 ### On the screen
@@ -92,6 +96,9 @@ For development, add `?net=local` to the address to use same-browser tabs instea
 | `js/models.js` | Shapes: the car, trees, stands, buildings |
 | `js/gl.js` | Small WebGL and maths helpers |
 | `js/pad.js` | Phone controller |
+| `js/turn.js` | Keeps the controls sideways, however the phone turns |
+| `js/full.js` | Full screen on the phone, and the Home Screen steps for iPhone |
+| `manifest.webmanifest`, `icons/` | What a phone needs to open LanLap from its Home Screen |
 | `js/game.js` | Car physics, laps, standings and bots |
 | `js/sound.js` | Sound for the big screen, made in code |
 | `js/tracks.js` | Circuits as closed splines |
