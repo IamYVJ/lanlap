@@ -138,29 +138,70 @@ function peerHost(code, h) {
   };
 }
 
+// Finding the screen has three stages, and which one fails tells the player
+// what to do: reach the broker, get an answer from the TV, open a direct link.
 function peerJoin(code, h) {
   const none = missing(h);
   if (none) return none;
-  let dead = false, live = false;
-  // The broker may accept the call and then say nothing, so don't wait for ever.
-  let timer = setTimeout(() => { if (!dead && !live) h.error?.({ type: 'broker' }); }, BROKER_WAIT);
-  // The broker found the TV but no direct link opened, as on guest Wi-Fi.
-  const noRoute = () => { clearTimeout(timer); if (!dead && !live) h.error?.({ type: 'no-route' }); };
+  const calls = new Set(), timers = [];
+  let dead = false, live = null, heard = false;
+  const after = (ms, f) => timers.push(setTimeout(f, ms));
+  const stop = () => { for (const t of timers.splice(0)) clearTimeout(t); };
+  const answered = () => heard ||= [...calls].some((dc) => dc.peerConnection?.remoteDescription); // by the TV
+  const fail = (type) => { if (dead || live) return; stop(); h.error?.({ type }); };
+
   // Bring an id of our own: without one, PeerJS has to ask the broker for it first.
   const peer = new Peer(PREFIX + 'phone-' + uid(), { debug: 0 });
-  peer.on('open', () => {
-    clearTimeout(timer);
+  const dial = () => {
+    if (dead || live || peer.disconnected) return;
     const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
     const conn = makeConn(peer.id, (m) => dc.send(m), () => dc.close());
-    timer = setTimeout(noRoute, 20000);
-    dc.on('open', () => { clearTimeout(timer); live = true; h.open?.(conn); });
+    calls.add(dc);
+    dc.on('open', () => {
+      if (dead || live) { dc.close(); return; }
+      live = dc; stop();
+      for (const other of calls) if (other !== dc) other.close();
+      h.open?.(conn);
+    });
     dc.on('data', (m) => conn._data(m));
-    dc.on('close', () => { live = false; conn._closed(); });
-    dc.on('error', () => { if (!live) { noRoute(); return; } live = false; conn._closed(); });
+    dc.on('close', () => conn._closed());
+    dc.on('error', () => {
+      const met = answered();
+      conn._closed(); calls.delete(dc);
+      if (met && !calls.size) fail('no-route');
+    });
+  };
+
+  // Phone and TV find each other's address by calling out a made-up name on the
+  // Wi-Fi, and Wi-Fi loses such calls easily. If a call is stuck there (still
+  // "new" after the TV's answer) end it, because only a call from scratch gets a
+  // new name called out. One that is getting somewhere goes on beside the next.
+  const redial = () => {
+    answered();
+    for (const dc of calls) {
+      const pc = dc.peerConnection;
+      if (pc?.remoteDescription && pc.iceConnectionState === 'new') { calls.delete(dc); dc.close(); }
+    }
+    after(50, dial);
+  };
+
+  // The broker may accept the call and then say nothing, so don't wait for ever.
+  after(BROKER_WAIT, () => fail('broker'));
+  peer.on('open', () => {
+    stop();
+    dial();
+    after(4500, redial);
+    after(9000, redial);
+    after(10000, () => { if (!answered()) fail('no-answer'); });
+    after(14000, () => fail('no-route'));
   });
-  // Once the race link is up, trouble with the broker is not our problem.
-  peer.on('error', (e) => { if (!dead && !live) { clearTimeout(timer); h.error?.(e); } });
-  return { close() { dead = true; clearTimeout(timer); try { peer.destroy(); } catch { /* ignore */ } } };
+  peer.on('error', (e) => {
+    if (e.type === 'peer-unavailable' || e.type === 'browser-incompatible') { if (!answered()) fail(e.type); return; }
+    // Once the TV has answered, the broker has done its part. And a stray bad
+    // address (webrtc) spoils nothing: the others may work.
+    if (!answered() && e.type !== 'webrtc') fail('broker');
+  });
+  return { close() { dead = true; stop(); try { peer.destroy(); } catch { /* ignore */ } } };
 }
 
 // ------------------------------------------------------ BroadcastChannel ---
