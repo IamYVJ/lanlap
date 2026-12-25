@@ -42,7 +42,7 @@ function form(err = '') {
     if (c.length !== 4) { code.focus(); return; }
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
-    P.joined = true; P.everConnected = false; P.noRoute = false; P.misses = 0; P.retry = 0;
+    P.joined = true; P.everConnected = false; P.why = ''; P.misses = 0; P.retry = 0;
     store.set('name', n); store.set('room', { code: c, at: Date.now() });
     goFull(); keepAwake();
     buildPad(); // tilt updates the pad's labels, so it has to exist first
@@ -69,7 +69,7 @@ function leave(why) {
   const link = P.link;
   P.link = null; P.conn = null; P.joined = false;
   clearTimeout(retryTimer); retryTimer = 0;
-  P.noRoute = false; P.retry = 0;
+  P.why = ''; P.retry = 0;
   link?.close();
   form(why);
 }
@@ -81,18 +81,21 @@ function connect() {
   P.link?.close();
   P.link = net.join(P.code, {
     open: (conn) => {
-      P.conn = conn; P.heard = performance.now(); P.everConnected = true; P.noRoute = false; P.misses = 0; P.retry = 0;
+      P.conn = conn; P.heard = performance.now(); P.everConnected = true; P.why = ''; P.misses = 0; P.retry = 0;
       conn.onData = (m) => { if (P.conn === conn) onMsg(m); };
       conn.onClose = () => { if (P.conn === conn) { P.conn = null; lost(); } };
       conn.send({ t: 'hello', token: P.token, name: P.name });
     },
     error: (e) => {
       if (e?.type === 'peer-unavailable' && !P.everConnected && ++P.misses >= 3) {
-        leave(`No race found for ${P.code}. Check the code on the screen.`);
+        store.set('room', null); // so it isn't offered again from the Home Screen
+        leave(`No race found for ${P.code}. Check the code on the screen: it changes when LanLap is opened afresh.`);
+        document.querySelector('.code-input').select();
         return;
       }
       if (e?.type === 'not-loaded') { leave('Part of LanLap didn’t load. Refresh this page.'); return; }
-      if (e?.type === 'no-route') P.noRoute = true;
+      if (e?.type === 'browser-incompatible') { leave('This browser can’t connect to the screen. Open this page in Safari or Chrome.'); return; }
+      P.why = e?.type || 'broker';
       lost();
     },
   });
@@ -186,15 +189,12 @@ function status() {
   // Updates arrive several times a second. Leave a card that hasn't changed
   // alone, or its button is swapped out from under a tap.
   const card = JSON.stringify([s.ph, s.fin, s.fin && [s.place, s.time], s.ph !== 'racing' && s.best, s.lead, s.cd,
-    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.noRoute, P.retry > 3]);
+    s.ph === 'lobby' && s.n, s.track, s.laps, P.name, P.tilt, P.why, navigator.onLine, P.retry > 2]);
   if (el.overlay.dataset.card === card) return;
   el.overlay.dataset.card = card;
 
   let ov = null;
-  if (P.noRoute && (s.ph === 'connecting' || s.ph === 'reconnecting')) {
-    ov = msg('Can’t reach the screen.', 'Put this phone and the screen on the same Wi-Fi, not a guest network. Still trying…');
-  } else if (s.ph === 'connecting') ov = msg('Finding the screen…', P.code);
-  else if (s.ph === 'reconnecting') ov = msg('Reconnecting…', P.retry > 3 ? 'No answer yet. Is LanLap still open on the screen?' : 'Hold tight, your car is waiting.');
+  if (s.ph === 'connecting' || s.ph === 'reconnecting') ov = finding(s.ph === 'reconnecting');
   else if (s.ph === 'lobby') {
     ov = h('div', { class: 'card' },
       h('span', { class: 'meta' }, `${s.track}, ${s.laps} ${s.laps === 1 ? 'lap' : 'laps'}, ${s.n} in`),
@@ -222,11 +222,28 @@ function status() {
           : h('p', { class: 'hint' }, 'Waiting for the lead driver.'))
         : h('p', { class: 'hint' }, 'Waiting for the others to finish.'));
   }
-  if ((P.noRoute || P.retry > 3) && (s.ph === 'connecting' || s.ph === 'reconnecting')) {
-    ov.append(h('button', { class: 'btn ghost', onclick: () => leave('') }, 'Change code'));
-  }
   el.overlay.replaceChildren(...(ov ? [ov] : []));
   el.overlay.classList.toggle('on', !!ov);
+}
+
+// The card while there is no link: what is wrong, as far as we can tell, and
+// what to do about it. A dropped link usually mends itself, so give it two tries
+// before saying more.
+function finding(again) {
+  const iosApp = IOS && !(/Version\/.*Safari/.test(navigator.userAgent) || navigator.standalone);
+  const say = again && P.retry <= 2 ? ['Reconnecting…', 'Hold tight, your car is waiting.']
+    : !P.why ? ['Finding the screen…', P.code]
+      : P.why === 'peer-unavailable' ? (again
+        ? ['Can’t find the screen.', `Is LanLap still open on it, with the code ${P.code}? Still looking…`]
+        : [`Can’t find ${P.code} yet.`, 'Is that the code on the screen now? Still looking…'])
+      : P.why === 'no-answer' ? ['The screen isn’t answering.', 'Check that LanLap is open on it, and that it’s awake and online. Still trying…']
+      : P.why === 'no-route' ? ['Can’t reach the screen.', navigator.connection?.type === 'cellular'
+        ? 'This phone is on mobile data. Join the same Wi-Fi as the screen. Still trying…'
+        : 'Use the same Wi-Fi as the screen, not a guest network, and turn off any VPN.' + (iosApp ? ' If it still fails, open this page in Safari.' : '') + ' Still trying…']
+      : ['Can’t get online.', 'LanLap needs the internet for a moment to find the screen. Check this phone’s connection. Still trying…'];
+  const card = msg(...say);
+  if (P.why && !(again && P.retry <= 2)) card.append(h('button', { class: 'btn ghost', onclick: () => leave('') }, 'Change code'));
+  return card;
 }
 
 // Tilt sensitivity: how far you lean the phone for full lock. Built once and

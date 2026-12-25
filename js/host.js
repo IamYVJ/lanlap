@@ -51,6 +51,7 @@ function openRoom(code) {
       }
       if (e?.type === 'peer-unavailable') return;
       if (e?.type === 'not-loaded') { S.status = 'broken'; renderLobby(); return; }
+      if (e?.type === 'browser-incompatible') { S.status = 'broken unfit'; renderLobby(); return; }
       S.status = 'offline';
       renderLobby();
       setTimeout(() => { if (S.status === 'offline') openRoom(S.code); }, 4000);
@@ -278,8 +279,9 @@ function renderLobby() {
   const track = TRACKS[S.trackIx];
   const url = joinURL();
   const statusText = {
-    connecting: 'Opening room…', online: 'Room open', offline: 'Can’t reach the broker. Retrying…',
+    connecting: 'Opening room…', online: 'Room open', offline: 'New phones can’t join yet. Retrying…',
     broken: 'Part of LanLap didn’t load. Refresh this page.',
+    'broken unfit': 'This browser can’t host a race. Try Chrome, Edge, Firefox or Safari.',
   }[S.status];
 
   const slots = [];

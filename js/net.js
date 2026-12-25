@@ -48,9 +48,11 @@ function makeConn(id, sendFn, closeFn) {
 const BROKER_WAIT = 8000; // how long the broker gets to answer
 
 // PeerJS ships with the site, but a flaky connection can still lose the file.
+// And a few browsers, some inside other apps, have no WebRTC at all.
 function missing(h) {
-  if (typeof Peer !== 'undefined') return null;
-  const t = setTimeout(() => h.error?.({ type: 'not-loaded' }), 0);
+  const type = !globalThis.RTCPeerConnection ? 'browser-incompatible' : typeof Peer === 'undefined' ? 'not-loaded' : '';
+  if (!type) return null;
+  const t = setTimeout(() => h.error?.({ type }), 0);
   return { close() { clearTimeout(t); } };
 }
 
