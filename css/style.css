@@ -242,8 +242,9 @@ h1, h2, .wordmark, .code, .code-input, .lapbig, .pedal, .place, .count, .bigplac
 /* -------------------------------------------------------------- phone form */
 .is-pad, .is-pad #app { overscroll-behavior: none; }
 .is-pad { background: var(--me); }
-.pad-form { min-height: 100vh; min-height: 100dvh; background: var(--paper); padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 28px; }
-.pad-form::before { content: ""; height: 14px; margin: calc(-1 * max(24px, env(safe-area-inset-top))) calc(-1 * max(24px, env(safe-area-inset-right))) 0 calc(-1 * max(24px, env(safe-area-inset-left))); background: var(--kerb); flex: none; }
+/* From the Home Screen the page runs under the phone's clock, so the form keeps a dark strip there. */
+.pad-form { min-height: 100vh; min-height: 100dvh; background: var(--paper); box-shadow: inset 0 env(safe-area-inset-top) 0 var(--ink); padding: calc(24px + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 28px; }
+.pad-form::before { content: ""; height: 14px; margin: -24px calc(-1 * max(24px, env(safe-area-inset-right))) 0 calc(-1 * max(24px, env(safe-area-inset-left))); background: var(--kerb); flex: none; }
 .pad-form > * { width: 100%; max-width: 440px; margin-inline: auto; }
 .pad-form::before { width: auto; max-width: none; align-self: stretch; }
 .pad-form .fields { display: flex; flex-direction: column; gap: 8px; }

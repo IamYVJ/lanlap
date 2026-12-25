@@ -13,6 +13,8 @@ function go(params) {
 async function route() {
   if (q.has('tv')) return (await import('./host.js')).startHost();
   if (q.has('join')) return (await import('./pad.js')).startPad(cleanCode(q.get('join')));
+  // Opened from its icon. On a phone that means driving, so go straight to the room code.
+  if (q.has('app') && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) return (await import('./pad.js')).startPad('');
   landing();
 }
 
@@ -43,5 +45,8 @@ function landing() {
       h('footer', {}, h('span', {}, 'Peer to peer over your network'), h('a', { href: 'https://github.com/IamYVJ/lanlap' }, 'Source')))));
   import('./hero.js').then((m) => m.startHero()).catch(() => { /* the page works without it */ });
 }
+
+// LanLap can go on the Home Screen, but don't let the browser push it on anyone.
+addEventListener('beforeinstallprompt', (e) => e.preventDefault());
 
 route();

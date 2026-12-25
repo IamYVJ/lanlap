@@ -43,7 +43,7 @@ function form(err = '') {
     if (!n) { name.focus(); return; }
     P.code = c; P.name = n;
     P.joined = true; P.everConnected = false; P.noRoute = false; P.misses = 0; P.retry = 0;
-    store.set('name', n);
+    store.set('name', n); store.set('room', { code: c, at: Date.now() });
     goFull(); keepAwake();
     buildPad(); // tilt updates the pad's labels, so it has to exist first
     if (P.wantTilt && !P.tilt) setTilt(true); // this tap is the gesture iOS needs
@@ -432,6 +432,9 @@ document.addEventListener('visibilitychange', () => {
 
 export function startPad(code) {
   document.body.classList.add('is-pad');
-  P.code = code;
+  // Opened from the Home Screen there is no code. A phone may shut LanLap between
+  // two races, so offer the last room again for a couple of hours.
+  const last = store.get('room');
+  P.code = code || (last && Date.now() - last.at < 2 * 3600e3 ? net.cleanCode(last.code) : '');
   form();
 }
