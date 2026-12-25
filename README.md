@@ -77,6 +77,21 @@ The TV hosts the room over [PeerJS](https://peerjs.com) (WebRTC). Its peer id co
 
 If a phone drops, it reconnects on its own and gets its car back.
 
+### When a phone can't join
+
+The phone says which step failed and keeps trying:
+
+| The phone says | What it means |
+|---|---|
+| Can't get online | It can't reach the PeerJS broker. Phone and screen both need the internet to meet, though not to race. |
+| Can't find ABCD | No open screen has that code. |
+| The screen isn't answering | The broker knows the screen, but LanLap there is asleep or has just lost its connection. |
+| Can't reach the screen | They found each other, but the network won't let them talk directly. |
+
+The last one is up to the network: both must be on the same one, and guest Wi-Fi, some office and hotel Wi-Fi, and VPNs keep devices apart. There is no relay to fall back on, because PeerJS closed its free ones. Browsers also hide a phone's address on the Wi-Fi behind a made-up name that some routers don't pass on. **Allow and try again** gets round that: a page that may use the microphone may give the address itself. LanLap switches the microphone off at once. A phone's hotspot, with the screen on it, is another way out.
+
+The TV checks its own line to the broker every 15 seconds and renews it when it has died. It keeps its code when refreshed. In a full race, a newcomer takes over the car of a bot, or of a phone that has been gone for 15 seconds.
+
 For development, add `?net=local` to the address to use same-browser tabs instead of PeerJS (open `?tv&net=local` in one tab and the join link in another).
 
 ## Files
