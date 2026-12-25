@@ -1,6 +1,6 @@
 // host.js: the TV. Owns the room, the race and the rendering.
 
-import { h, mount, wordmark, store, cleanName, loadScript, ordinal, onColor } from './ui.js';
+import { h, mount, wordmark, store, uid, cleanName, loadScript, ordinal, onColor } from './ui.js';
 import * as net from './net.js';
 import { TRACKS, ROAD } from './tracks.js';
 import { Race, makeCar, COLORS, DT, fmtTime } from './game.js';
@@ -28,6 +28,8 @@ const S = {
 // ------------------------------------------------------------ networking ---
 
 let idTries = 0;
+const hostToken = store.sget('hostToken') || uid(); // lets this tab have its room back after a refresh
+store.sset('hostToken', hostToken);
 function openRoom(code) {
   if (code !== S.code) idTries = 0;
   S.code = code;
@@ -35,6 +37,7 @@ function openRoom(code) {
   S.status = 'connecting';
   S.link?.close();
   S.link = net.host(code, {
+    token: hostToken,
     open: () => { S.status = 'online'; renderLobby(); },
     down: () => { S.status = 'offline'; renderLobby(); },
     join: onConn,
@@ -43,7 +46,7 @@ function openRoom(code) {
         // After a refresh the broker can hold our old id for up to a minute. If
         // phones know this code, keep asking for it before moving to a new one.
         if (store.sget('joined') === S.code && idTries++ < 25) setTimeout(() => openRoom(S.code), 3000);
-        else openRoom(net.randomCode());
+        else freshRoom();
         return;
       }
       if (e?.type === 'peer-unavailable') return;
@@ -54,6 +57,12 @@ function openRoom(code) {
     },
   });
   renderLobby();
+}
+
+function freshRoom() {
+  const code = net.randomCode();
+  net.claim(code);
+  openRoom(code);
 }
 
 function onConn(conn) {
@@ -694,14 +703,15 @@ async function keepAwake() {
   try { await navigator.wakeLock?.request('screen'); } catch { /* not allowed */ }
 }
 
-export function startHost() {
+export async function startHost() {
   keepAwake();
   sound.startSound();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.body.classList.add('is-tv');
-  view = openView();
   const saved = net.cleanCode(store.sget('code'));
-  openRoom(saved.length === 4 ? saved : net.randomCode());
+  const ours = saved.length === 4 && await net.claim(saved);
+  view = openView();
+  if (ours) openRoom(saved); else freshRoom();
   requestAnimationFrame(frame);
   document.fonts?.ready.then(frameShot); // the panels change size with the typeface
   addEventListener('beforeunload', () => S.link?.close());

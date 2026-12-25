@@ -7,7 +7,8 @@
 //   * BroadcastChannel (?net=local). Same-browser tabs, for development and
 //     offline testing without a broker.
 //
-// host(code, { open(), down(), join(conn), error(err) }) -> { close() }
+// host(code, { token, open(), down(), join(conn), error(err) }) -> { close() }
+//   token: proof to the broker that a code it still holds is ours
 // join(code, { open(conn), error(err) })            -> { close() }
 // conn: { id, send(msg), close(), onData, onClose }
 
@@ -60,7 +61,7 @@ function peerHost(code, h) {
   let dead = false, wasOpen = false, up = false, tries = 0, again = 0, calling = 0;
   let asked = 0, echoes = false, mute = false, since = performance.now(), beat = since;
   const first = setTimeout(() => { if (!dead && !wasOpen) h.error?.({ type: 'broker' }); }, BROKER_WAIT);
-  const peer = new Peer(self, { debug: 0 });
+  const peer = new Peer(self, { debug: 0, ...(h.token && { token: h.token }) });
 
   const online = () => { clearTimeout(first); asked = 0; tries = 0; if (up) return; up = wasOpen = true; h.open?.(); };
   peer.on('open', () => { online(); ask(); });
@@ -90,7 +91,8 @@ function peerHost(code, h) {
   const tick = setInterval(() => {
     const now = performance.now(), slept = now - beat > 8000;
     beat = now;
-    if (!wasOpen || peer.disconnected) return;
+    if (peer.disconnected || peer.destroyed) return;
+    if (!wasOpen) { ask(BROKER_WAIT); return; } // refreshed, and the broker still holds our old line
     if (slept) { asked = 0; ask(3000); } else if (!up) {
       // A broker still holding our old line takes us back without a word, so ask.
       if (now > calling + BROKER_WAIT) drop(); else ask(BROKER_WAIT);
@@ -116,6 +118,7 @@ function peerHost(code, h) {
     if (e.type === 'server-error' && asked && !echoes) mute = true;
     if (!dead && !wasOpen) h.error?.(e);
   });
+  peer.on('close', () => { if (!dead && wasOpen) h.error?.({ type: 'closed' }); }); // PeerJS gave up altogether
 
   // The network is back, or someone woke the screen: don't sit out the wait.
   const wake = () => {
@@ -196,6 +199,16 @@ function localJoin(code, h) {
   ch.postMessage({ k: 'hi', from: me, to: 'host' });
   const t = setTimeout(() => { if (!conn) h.error?.({ type: 'peer-unavailable' }); }, 1500);
   return { close() { clearTimeout(t); conn?.close(); ch.close(); } };
+}
+
+// A tab copied from the TV's tab knows the same code. Only one of them may have
+// the room, and the browser can settle which: whoever holds the lock.
+export function claim(code) {
+  if (!navigator.locks) return Promise.resolve(true);
+  return new Promise((res) => {
+    const signal = AbortSignal.timeout?.(1500); // a refresh lets go of its own lock a moment late
+    navigator.locks.request(PREFIX + code, { signal }, () => { res(true); return new Promise(() => {}); }).catch(() => res(false));
+  });
 }
 
 export const host = useLocal ? localHost : peerHost;
