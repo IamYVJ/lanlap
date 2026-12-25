@@ -124,6 +124,7 @@ function onMsg(m) {
     case 'lap': buzz([30, 60, 30]); break;
     case 'finish': buzz([60, 80, 120]); break;
     case 'full': leave('That race is full (8 drivers).'); break;
+    case 'moved': leave('This phone joined again in another tab. Drive from there, or take the wheel here.'); break;
     case 'kick': leave('You were removed from the race.'); break;
     default:
   }

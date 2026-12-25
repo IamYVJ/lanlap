@@ -116,7 +116,9 @@ function hello(conn, m) {
     sound.join();
     if (S.screen === 'race' && S.race) joinMidRace(p);
   } else {
-    if (p.conn && p.conn !== conn) p.conn.close();
+    const old = p.conn;
+    // The same phone in a second tab. Tell the first to stop, or each would keep taking the car from the other.
+    if (old && old !== conn) { old.send({ t: 'moved' }); setTimeout(() => old.close(), 300); }
     p.conn = conn; p.name = name; p.seen = performance.now();
     if (p.car) { p.car.connected = true; p.car.name = name; }
   }
